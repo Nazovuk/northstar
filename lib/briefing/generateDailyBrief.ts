@@ -76,7 +76,7 @@ export async function generateDailyBrief(options?: { mode?: DataMode; settings?:
   const kept = scored.filter((item) => item.classification !== "Ignore");
   const generatedAt = new Date().toISOString();
   const summary = generateSummary(kept, Math.min(7, settings.density === "Minimal" ? 3 : settings.density === "Detailed" ? 7 : 5));
-  const portfolioSignals = settings.portfolioEnabled ? generatePortfolioSignals(kept, settings, mockBrief.portfolioSignals) : [];
+  const portfolioSignals = settings.portfolioEnabled ? generatePortfolioSignals(kept, settings, mode === "mock" ? mockBrief.portfolioSignals : []) : [];
   
   if (process.env.NODE_ENV === "development") {
     console.log("[Northstar Debug] Portfolio Received:", settings.portfolio.map(p => p.ticker));

@@ -53,10 +53,29 @@ async function run() {
       
       if (s.ticker === "TEM") {
         const matchingLive = news.filter(n => n.origin === "live" && n.relatedTickers?.includes("TEM"));
-        if (matchingLive.length === 0 && hasUrl) {
-          console.error("FAIL: TEM has a URL but no live items existed.");
+        console.log(`\n--- TEM Diagnostics ---`);
+        console.log(`Live items matched to TEM: ${matchingLive.length}`);
+        matchingLive.slice(0, 5).forEach((item, idx) => {
+           console.log(`${idx + 1}. Title: ${item.title}`);
+           console.log(`   URL: ${item.url || item.sourceUrl}`);
+        });
+
+        if (matchingLive.length === 0) {
+           console.error("FAIL: TEM targeted query returned no items! Check the targeted RSS query.");
+           process.exit(1);
+        }
+
+        if (isFallback) {
+           console.error("FAIL: TEM used fallback despite targeted query being required.");
+           process.exit(1);
+        }
+
+        if (!hasUrl) {
+          console.error("FAIL: TEM live item has no URL.");
           process.exit(1);
         }
+        
+        console.log(`-----------------------\n`);
       }
     }
     

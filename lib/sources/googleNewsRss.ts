@@ -8,6 +8,7 @@ interface GoogleFeed {
   region: NewsItem["region"];
   category: string;
   language: Language;
+  targetTicker?: string;
 }
 
 function googleUrl(query: string, language: Language): string {
@@ -16,14 +17,30 @@ function googleUrl(query: string, language: Language): string {
 }
 
 function feeds(settings: UserSettings): GoogleFeed[] {
-  const portfolioQuery = settings.portfolio.map((p) => `"${p.ticker}"`).join(" OR ");
-  return [
+  const baseFeeds: GoogleFeed[] = [
     { id: "google-uk", label: "Google News · UK", query: "UK economy OR UK politics when:1d", region: "UK", category: "Politics", language: "en" },
     { id: "google-tr", label: "Google News · Türkiye", query: "Türkiye ekonomi OR TCMB OR Borsa İstanbul when:1d", region: "Türkiye", category: "Macro", language: "tr" },
     { id: "google-world", label: "Google News · Dünya", query: "world economy geopolitics when:1d", region: "Dünya", category: "Politics", language: "en" },
     { id: "google-markets", label: "Google News · Piyasalar", query: "global markets stocks bonds oil when:1d", region: "Dünya", category: "Markets", language: "en" },
-    { id: "google-portfolio", label: "Google News · Portföy", query: `${portfolioQuery} stock when:7d`, region: "USA", category: "Markets", language: "en" },
   ];
+
+  if (settings.portfolioEnabled && settings.portfolio && settings.portfolio.length > 0) {
+    const portfolioFeeds: GoogleFeed[] = settings.portfolio.map((p) => {
+      const query = `"${p.ticker} stock" OR "${p.company} stock" OR "${p.company} Inc" OR "NASDAQ ${p.ticker}" OR "NYSE ${p.ticker}" OR "${p.ticker} earnings" OR "${p.company} earnings" when:7d`;
+      return {
+        id: `google-portfolio-${p.ticker}`,
+        label: `Google News · ${p.ticker}`,
+        query,
+        region: "USA" as NewsItem["region"],
+        category: "Markets",
+        language: "en" as Language,
+        targetTicker: p.ticker
+      };
+    });
+    return [...baseFeeds, ...portfolioFeeds];
+  }
+
+  return baseFeeds;
 }
 
 function normalizeTitle(title: string): string {
@@ -32,9 +49,15 @@ function normalizeTitle(title: string): string {
 
 function normalizeItem(feed: GoogleFeed, raw: Awaited<ReturnType<typeof fetchRssFeed>>[number], index: number, settings: UserSettings): NewsItem {
   const title = normalizeTitle(raw.title);
-  const relatedTickers = settings.portfolio.map(p => p.ticker).filter((ticker) => new RegExp(`\\b${ticker}\\b`, "i").test(title));
+  
+  let relatedTickers = settings.portfolio.map(p => p.ticker).filter((ticker) => new RegExp(`\\b${ticker}\\b`, "i").test(title));
+  
+  if (feed.targetTicker && !relatedTickers.includes(feed.targetTicker)) {
+    relatedTickers.push(feed.targetTicker);
+  }
+
   const direct = relatedTickers.length > 0;
-  const portfolioFeedNoise = feed.id === "google-portfolio" && !direct;
+  const portfolioFeedNoise = feed.id.startsWith("google-portfolio") && !direct;
   return {
     id: `${feed.id}-${raw.id || index}`,
     title,

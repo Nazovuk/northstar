@@ -52,7 +52,20 @@ export function generatePortfolioSignals(items: NewsItem[], settings: UserSettin
         return (b.finalScore ?? 0) - (a.finalScore ?? 0);
       });
     const item = candidates[0];
-    if (!item) return fallback.find((signal) => signal.ticker === p.ticker);
+    if (!item) {
+      const mockFallback = fallback.find((signal) => signal.ticker === p.ticker);
+      if (mockFallback) return mockFallback;
+      return {
+        ticker: p.ticker,
+        headline: "No recent live source found",
+        impact: "Neutral",
+        relevanceScore: 0,
+        explanation: "Canlı haber taramasında son 7 güne ait doğrudan ilişkili bir haber veya sinyal bulunamadı.",
+        source: "System",
+        relevanceType: "Noise",
+        sourceCount: 0
+      };
+    }
     const negative = /down|lower|falls|sells|risk|pressure|cuts|misses|drop/i.test(item.title);
     const positive = /wins|growth|surge|raises|beats|contract|expands|higher/i.test(item.title);
     const impact: Impact = negative ? "Negative" : positive || item.category === "AI" || item.category === "Technology" ? "Positive" : "Neutral";
