@@ -38,9 +38,14 @@ function mockStatus(itemCount: number, fallback = false): SourceStatus {
 
 function applySettings(items: NewsItem[], settings: UserSettings): NewsItem[] {
   return items.filter((item) => {
-    if (!settings.sectors.includes(item.category) && !settings.themes.includes(item.category)) return false;
+    const isPortfolio = item.relatedTickers?.some((ticker) => settings.portfolio.some(p => p.ticker === ticker));
+    if (isPortfolio) return true;
+    
+    const validCategory = settings.sectors.includes(item.category) || settings.themes.includes(item.category) || ["Macro", "Markets", "Politics"].includes(item.category);
+    if (!validCategory) return false;
+
     if (!settings.turkeyEnabled && item.region === "Türkiye") return false;
-    return item.region === "Dünya" || settings.countries.includes(item.region) || settings.regions.includes(item.region) || item.relatedTickers?.some((ticker) => settings.portfolio.some(p => p.ticker === ticker));
+    return item.region === "Dünya" || settings.countries.includes(item.region) || settings.regions.includes(item.region);
   });
 }
 
@@ -64,7 +69,8 @@ export async function generateDailyBrief(options?: { mode?: DataMode; settings?:
   }
 
   const rawCount = rawItems.length;
-  const settingsApplied = applyPortfolioRelevance(applySettings(rawItems, settings), settings.portfolio);
+  const portfolioApplied = applyPortfolioRelevance(rawItems, settings.portfolio);
+  const settingsApplied = applySettings(portfolioApplied, settings);
   const deduplicated = deduplicateNews(settingsApplied);
   const scored = filterAndScore(settingsApplied);
   const kept = scored.filter((item) => item.classification !== "Ignore");
