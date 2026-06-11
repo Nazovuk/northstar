@@ -56,7 +56,7 @@ export function SourcesList({ initialSources }: { initialSources: SourceStatus[]
               <p className="text-sm font-bold">{source.name}</p>
               <p className="mt-1 text-[9px] font-bold uppercase tracking-wider text-muted">{source.id}</p>
             </div>
-            <p className="text-xs font-semibold">{source.type}</p>
+            <p className="text-xs font-semibold">{source.type === "mock" && process.env.NODE_ENV === "production" ? "Development / fallback only" : source.type}</p>
             <span className={`w-fit rounded-full px-2 py-1 text-[9px] font-bold uppercase ${source.status === "success" ? "bg-emerald-50 text-emerald-700" : source.status === "unavailable" ? "bg-amber-50 text-amber-700" : "bg-stone-100 text-stone-600"}`}>{source.status}</span>
             
             <button 

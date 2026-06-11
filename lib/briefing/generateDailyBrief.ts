@@ -27,7 +27,7 @@ function disabledStatuses(): SourceStatus[] {
 function mockStatus(itemCount: number, fallback = false): SourceStatus {
   return {
     id: "northstar-mock",
-    name: "Northstar Mock Dataset",
+    name: process.env.NODE_ENV === "production" ? "Fallback Dataset" : "Northstar Mock Dataset",
     enabled: true,
     type: "mock",
     status: fallback ? "fallback" : "success",
@@ -71,6 +71,13 @@ export async function generateDailyBrief(options?: { mode?: DataMode; settings?:
   const generatedAt = new Date().toISOString();
   const summary = generateSummary(kept, Math.min(7, settings.density === "Minimal" ? 3 : settings.density === "Detailed" ? 7 : 5));
   const portfolioSignals = settings.portfolioEnabled ? generatePortfolioSignals(kept, settings, mockBrief.portfolioSignals) : [];
+  
+  if (process.env.NODE_ENV === "development") {
+    console.log("[Northstar Debug] Portfolio Received:", settings.portfolio.map(p => p.ticker));
+    console.log("[Northstar Debug] Matched Tickers:", Array.from(new Set(kept.flatMap(i => i.relatedTickers ?? []))));
+    console.log("[Northstar Debug] Portfolio Signal Count:", portfolioSignals.length);
+  }
+
   const narrativeBrief = generateNarrativeBrief(kept, settings);
   const duplicatesCollapsed = settingsApplied.length - deduplicated.length;
   const clickbaitIgnored = scored.filter((item) => isClickbait(item) && item.classification === "Ignore").length;

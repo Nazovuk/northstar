@@ -13,47 +13,6 @@ const taxonomyOptions = {
   themes: ["AI", "Robotics", "Inflation", "Interest Rates", "Elections", "Geopolitics", "Space", "Crypto", "Nuclear", "Biotech", "Football", "Formula 1"],
 };
 
-function sanitizePortfolio(input: unknown): { ticker: string; company: string; sector: string }[] {
-  if (!Array.isArray(input)) return [];
-
-  const validEntries = new Map<string, { ticker: string; company: string; sector: string }>();
-
-  for (const item of input) {
-    if (!item) continue;
-    
-    let tickerStr = "";
-    if (typeof item === "string") {
-      tickerStr = item.trim();
-    } else if (typeof item === "object" && "ticker" in item && typeof (item as any).ticker === "string") {
-      tickerStr = (item as any).ticker.trim();
-    }
-
-    if (!tickerStr) continue;
-    if (validEntries.has(tickerStr)) continue;
-
-    const registryMatch = WatchlistRegistry.find(w => w.ticker === tickerStr);
-    
-    if (registryMatch) {
-      validEntries.set(tickerStr, {
-        ticker: registryMatch.ticker,
-        company: registryMatch.companyName,
-        sector: registryMatch.sector
-      });
-    } else {
-      const companyStr = typeof item === "object" && "company" in item && typeof (item as any).company === "string" && (item as any).company.trim() !== "" ? (item as any).company.trim() : tickerStr;
-      const sectorStr = typeof item === "object" && "sector" in item && typeof (item as any).sector === "string" && (item as any).sector.trim() !== "" ? (item as any).sector.trim() : "Unknown";
-      
-      validEntries.set(tickerStr, {
-        ticker: tickerStr,
-        company: companyStr,
-        sector: sectorStr
-      });
-    }
-  }
-
-  return Array.from(validEntries.values());
-}
-
 function Toggle({ enabled, onClick }: { enabled: boolean; onClick: () => void }) {
   return <button onClick={onClick} className={`relative h-6 w-11 rounded-full transition ${enabled ? "bg-brand" : "bg-stone-300"}`}><span className={`absolute top-1 size-4 rounded-full bg-white transition ${enabled ? "left-6" : "left-1"}`} /></button>;
 }
@@ -71,27 +30,22 @@ export function SettingsForm() {
 
   useEffect(() => { 
     const stored = localStorage.getItem("northstar-settings"); 
-    let sanitizedSettings = defaultSettings;
-    
     if (stored) {
       try {
         const parsed = JSON.parse(stored);
-        sanitizedSettings = {
+        setSettings({
           ...defaultSettings,
           ...parsed,
           regions: Array.isArray(parsed.regions) ? parsed.regions : defaultSettings.regions,
           countries: Array.isArray(parsed.countries) ? parsed.countries : defaultSettings.countries,
           sectors: Array.isArray(parsed.sectors) ? parsed.sectors : defaultSettings.sectors,
           themes: Array.isArray(parsed.themes) ? parsed.themes : defaultSettings.themes,
-          portfolio: sanitizePortfolio(parsed.portfolio),
-        };
+          portfolio: Array.isArray(parsed.portfolio) ? parsed.portfolio : defaultSettings.portfolio,
+        });
       } catch (e) {
-        sanitizedSettings = defaultSettings;
+        setSettings(defaultSettings);
       }
     }
-    
-    setSettings(sanitizedSettings);
-    localStorage.setItem("northstar-settings", JSON.stringify(sanitizedSettings));
     setHydrated(true); 
   }, []);
   useEffect(() => {
@@ -134,7 +88,7 @@ export function SettingsForm() {
         <h2 className="mt-1 font-display text-2xl font-semibold">Watchlist Intelligence</h2>
         
         <div className="mt-5 flex flex-wrap gap-2">
-          {sanitizePortfolio(settings.portfolio).map(p => (
+          {(Array.isArray(settings.portfolio) ? settings.portfolio : defaultSettings.portfolio).map(p => (
             <span key={p.ticker} className="flex items-center gap-2 rounded-full bg-brand pl-3 pr-2 py-1.5 text-xs font-bold text-white">
               {p.ticker} <span className="font-normal opacity-70">({p.company})</span>
               <button onClick={() => removeWatchlist(p.ticker)} className="hover:bg-white/20 p-0.5 rounded-full"><X size={12} /></button>

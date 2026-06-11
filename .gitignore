@@ -5,6 +5,3 @@ node_modules
 *.log
 *.tsbuildinfo
 .DS_Store
-*.png
-take_screenshots.js
-test-localStorage.mjs
