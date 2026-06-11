@@ -62,9 +62,9 @@ export async function generateDailyBrief(options?: { mode?: DataMode; settings?:
     const live = await fetchGoogleNews(settings);
     rawItems = live.items.map(i => ({ ...i, origin: "live" } as NewsItem));
     sourceStatuses = [...live.statuses, ...disabledStatuses()];
-    if (mode === "hybrid") {
+    if (mode === "hybrid" && live.items.length === 0) {
       rawItems = [...rawItems, ...mockBrief.news.map(i => ({ ...i, origin: i.origin ?? "mock" } as NewsItem))];
-      sourceStatuses.push(mockStatus(mockBrief.news.length, live.items.length === 0));
+      sourceStatuses.push(mockStatus(mockBrief.news.length, true));
     }
   }
 

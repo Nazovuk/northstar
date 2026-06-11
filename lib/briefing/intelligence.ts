@@ -33,7 +33,7 @@ export function generateSummary(items: NewsItem[], max = 7): Array<{ whatHappene
     whatHappened: item.title,
     whyItMatters: whyItMatters(item),
     portfolioImpact: item.portfolioRelevance === "Direct" ? `Direct risk pressure via ${item.relatedTickers?.join(", ")}` : "Indirect risk pressure",
-    sources: [{ name: item.source, url: item.sourceUrl }]
+    sources: [{ name: item.source, url: item.url || item.sourceUrl }]
   }));
 }
 
@@ -92,10 +92,10 @@ export function generateNarrativeBrief(items: NewsItem[], settings: UserSettings
     const top = candidates[0];
     const second = candidates[1];
     let paragraph = `${template} ${top.title}. ${top.summary}`;
-    const sources = [{ name: top.source, url: top.sourceUrl }];
+    const sources = [{ name: top.source, url: top.url || top.sourceUrl }];
     if (second && second.title !== top.title) {
       paragraph += ` Ayrıca ${second.title.toLowerCase()} konusu da yakından izleniyor.`;
-      sources.push({ name: second.source, url: second.sourceUrl });
+      sources.push({ name: second.source, url: second.url || second.sourceUrl });
     }
     return { text: paragraph, sources };
   };
