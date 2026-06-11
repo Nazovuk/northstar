@@ -48,11 +48,11 @@ export const brief: DailyBrief = {
     { whatHappened: "AI infrastructure investments remain robust.", whyItMatters: "Cloud providers are sustaining capital expenditure on next-gen chips.", portfolioImpact: "Direct positive signal for AMD and DELL medium-term revenue." }
   ],
   narrativeBrief: {
-    portfolioMarkets: "Portföy tarafında izlenmesi gereken nokta, AI hızlandırıcı talebinin güçlü kalması. Bulut yatırımları veri merkezi gelir görünümünü destekliyor. Ayrıca yeni kapasite yatırımı açıklandı konusu da yakından izleniyor.",
-    turkey: "Türkiye gündeminde fiyatlama etkisi yaratabilecek başlık, Türkiye’de enflasyon beklentilerinin gerilemesi. Piyasa katılımcıları anketi yıl sonu tahmininde sınırlı iyileşmeye işaret ediyor. Ayrıca BIST bankacılık hisseleri pozitif ayrışıyor konusu da yakından izleniyor.",
-    uk: "UK tarafında makro görünümü etkileyen unsur, İngiltere büyüme görünümünün dirençli kalması. Hizmet sektörü verileri beklentinin üzerinde; BOE faiz patikası için temkinli iyimserlik. Ayrıca Sterlin, ücret verisi sonrası güçlendi konusu da yakından izleniyor.",
-    world: "Piyasa açısından ana sinyal, Fed yetkililerinin sabır mesajını koruması. Enflasyonda kalıcı düşüş görülmeden faiz indirimi için acele edilmeyecek. Ayrıca yapay zekâ altyapı harcamaları hız kesmiyor konusu da yakından izleniyor.",
-    crypto: "Kripto varlıklar tarafında ana odak, Bitcoin fiyatlamasındaki hareketlilik. Piyasada risk iştahının belirleyicisi olmaya devam ediyor.",
+    portfolioMarkets: { text: "Portföy tarafında izlenmesi gereken nokta, AI hızlandırıcı talebinin güçlü kalması. Bulut yatırımları veri merkezi gelir görünümünü destekliyor. Ayrıca yeni kapasite yatırımı açıklandı konusu da yakından izleniyor.", sources: [] },
+    turkey: { text: "Türkiye gündeminde fiyatlama etkisi yaratabilecek başlık, Türkiye’de enflasyon beklentilerinin gerilemesi. Piyasa katılımcıları anketi yıl sonu tahmininde sınırlı iyileşmeye işaret ediyor. Ayrıca BIST bankacılık hisseleri pozitif ayrışıyor konusu da yakından izleniyor.", sources: [] },
+    uk: { text: "UK tarafında makro görünümü etkileyen unsur, İngiltere büyüme görünümünün dirençli kalması. Hizmet sektörü verileri beklentinin üzerinde; BOE faiz patikası için temkinli iyimserlik. Ayrıca Sterlin, ücret verisi sonrası güçlendi konusu da yakından izleniyor.", sources: [] },
+    world: { text: "Piyasa açısından ana sinyal, Fed yetkililerinin sabır mesajını koruması. Enflasyonda kalıcı düşüş görülmeden faiz indirimi için acele edilmeyecek. Ayrıca yapay zekâ altyapı harcamaları hız kesmiyor konusu da yakından izleniyor.", sources: [] },
+    crypto: { text: "Kripto varlıklar tarafında ana odak, Bitcoin fiyatlamasındaki hareketlilik. Piyasada risk iştahının belirleyicisi olmaya devam ediyor.", sources: [] },
   },
   intelligenceStates: [
     { id: "risk", label: "Risk Appetite", value: "Neutral" },

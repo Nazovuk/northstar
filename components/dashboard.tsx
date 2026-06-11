@@ -21,7 +21,25 @@ function StateBadge({ value }: { value: IntelligenceState["value"] }) {
 
 function NewsList({ items, detailed }: { items: NewsItem[]; detailed: boolean }) {
   if (!items.length) return <div className="rounded-xl bg-paper px-4 py-8 text-center text-xs font-semibold text-muted">No material signal detected</div>;
-  return <div className="divide-y divide-line">{items.map((item) => <article key={item.id} className="group py-4 first:pt-0 last:pb-0"><div className="mb-2 flex flex-wrap items-center gap-2"><span className={`rounded-full px-2 py-1 text-[9px] font-bold uppercase tracking-wide ${item.classification === "Must Know" ? "bg-brand text-white" : "bg-paper text-muted"}`}>{item.classification}</span><span className="rounded-full border border-line px-2 py-1 text-[9px] font-bold text-muted">{item.finalScore} puan</span>{(item.sourceCount ?? 1) > 1 && <span className="rounded-full bg-accent/40 px-2 py-1 text-[9px] font-bold text-brand">{item.sourceCount} kaynak</span>}</div><h3 className="text-sm font-bold leading-snug group-hover:text-brand">{item.title}</h3>{detailed && <p className="mt-1.5 text-xs leading-relaxed text-muted">{item.summary}</p>}<details className="mt-2 text-[10px] text-muted"><summary className="cursor-pointer font-bold text-brand/75">Neden gösteriliyor?</summary><p className="mt-2 leading-relaxed">{item.whyShown}</p><p className="mt-1 font-semibold">Eşleşme: {item.matchedInterests?.join(" · ")}</p><p className="mt-1 font-semibold">Kaynak güveni: {item.sourceReliabilityScore}/10 · {item.sourceTier ?? "unknown"} · {item.sourceCount ?? 1} kaynak</p></details><p className="mt-2 text-[9px] font-semibold uppercase tracking-wide text-muted">{item.publishedAt} · {item.source}</p></article>)}</div>;
+  return <div className="divide-y divide-line">{items.map((item) => <article key={item.id} className="group py-4 first:pt-0 last:pb-0"><div className="mb-2 flex flex-wrap items-center gap-2"><span className={`rounded-full px-2 py-1 text-[9px] font-bold uppercase tracking-wide ${item.classification === "Must Know" ? "bg-brand text-white" : "bg-paper text-muted"}`}>{item.classification}</span><span className="rounded-full border border-line px-2 py-1 text-[9px] font-bold text-muted">{item.finalScore} puan</span>{(item.sourceCount ?? 1) > 1 && <span className="rounded-full bg-accent/40 px-2 py-1 text-[9px] font-bold text-brand">{item.sourceCount} kaynak</span>}</div><h3 className="text-sm font-bold leading-snug group-hover:text-brand">{item.title}</h3>{detailed && <p className="mt-1.5 text-xs leading-relaxed text-muted">{item.summary}</p>}<details className="mt-2 text-[10px] text-muted"><summary className="cursor-pointer font-bold text-brand/75">Neden gösteriliyor?</summary><p className="mt-2 leading-relaxed">{item.whyShown}</p><p className="mt-1 font-semibold">Eşleşme: {item.matchedInterests?.join(" · ")}</p><p className="mt-1 font-semibold">Kaynak güveni: {item.sourceReliabilityScore}/10 · {item.sourceTier ?? "unknown"} · {item.sourceCount ?? 1} kaynak</p></details><p className="mt-2 text-[9px] font-semibold uppercase tracking-wide text-muted">{item.publishedAt} · {item.sourceUrl ? <a href={item.sourceUrl} target="_blank" rel="noopener noreferrer" className="hover:text-brand hover:underline">{item.source}</a> : <span className="opacity-50">Fallback data</span>}</p></article>)}</div>;
+}
+
+function NarrativeSection({ title, data }: { title: string; data: { text: string; sources: Array<{ name: string; url?: string }> } }) {
+  if (!data) return null;
+  return (
+    <div className="mb-6">
+      <h4 className="text-[10px] font-bold uppercase tracking-widest text-[#B8860B] mb-2">{title}</h4>
+      <p className="text-sm leading-relaxed text-stone-700">{data.text}</p>
+      {data.sources && data.sources.length > 0 && (
+        <p className="mt-2 text-[10px] text-muted">Kaynaklar: {data.sources.map((s, idx) => (
+          <span key={idx}>
+            {s.url ? <a href={s.url} target="_blank" rel="noopener noreferrer" className="hover:text-brand hover:underline">{s.name}</a> : <span className="opacity-50">Fallback data</span>}
+            {idx < data.sources.length - 1 ? ", " : ""}
+          </span>
+        ))}</p>
+      )}
+    </div>
+  );
 }
 
 export function Dashboard() {
@@ -148,6 +166,14 @@ export function Dashboard() {
               <div>
                 <p className="text-[10px] font-bold uppercase tracking-wider text-muted mb-1.5">What Happened</p>
                 <p className="text-sm font-semibold leading-relaxed">{item.whatHappened}</p>
+                {item.sources && item.sources.length > 0 && (
+                  <p className="mt-2 text-[10px] text-muted">Kaynaklar: {item.sources.map((s, idx) => (
+                    <span key={idx}>
+                      {s.url ? <a href={s.url} target="_blank" rel="noopener noreferrer" className="hover:text-brand hover:underline">{s.name}</a> : <span className="opacity-50">Fallback data</span>}
+                      {idx < item.sources!.length - 1 ? ", " : ""}
+                    </span>
+                  ))}</p>
+                )}
               </div>
               <div>
                 <p className="text-[10px] font-bold uppercase tracking-wider text-muted mb-1.5">Why It Matters</p>
@@ -175,41 +201,23 @@ export function Dashboard() {
       <section className="card overflow-hidden border-brand/20 bg-white p-5 sm:p-8">
         <SectionHeader kicker="02 · Narrative Brief" title="Günlük Akış" />
         <div className="mt-6">
-          <div className="mb-6">
-            <h4 className="text-[10px] font-bold uppercase tracking-widest text-[#B8860B] mb-2">Portföy & Piyasalar</h4>
-            <p className="text-sm leading-relaxed text-stone-700">{activeBrief.narrativeBrief.portfolioMarkets}</p>
-          </div>
+          <NarrativeSection title="Portföy & Piyasalar" data={activeBrief.narrativeBrief.portfolioMarkets} />
           <hr className="border-line my-6" />
-          <div className="mb-6">
-            <h4 className="text-[10px] font-bold uppercase tracking-widest text-[#B8860B] mb-2">Türkiye</h4>
-            <p className="text-sm leading-relaxed text-stone-700">{activeBrief.narrativeBrief.turkey}</p>
-          </div>
+          <NarrativeSection title="Türkiye" data={activeBrief.narrativeBrief.turkey} />
           <hr className="border-line my-6" />
-          <div className="mb-6">
-            <h4 className="text-[10px] font-bold uppercase tracking-widest text-[#B8860B] mb-2">UK</h4>
-            <p className="text-sm leading-relaxed text-stone-700">{activeBrief.narrativeBrief.uk}</p>
-          </div>
+          <NarrativeSection title="UK" data={activeBrief.narrativeBrief.uk} />
           <hr className="border-line my-6" />
-          <div className="mb-6">
-            <h4 className="text-[10px] font-bold uppercase tracking-widest text-[#B8860B] mb-2">Dünya</h4>
-            <p className="text-sm leading-relaxed text-stone-700">{activeBrief.narrativeBrief.world}</p>
-          </div>
+          <NarrativeSection title="Dünya" data={activeBrief.narrativeBrief.world} />
           {activeBrief.narrativeBrief.sport && (
             <>
               <hr className="border-line my-6" />
-              <div className="mb-6">
-                <h4 className="text-[10px] font-bold uppercase tracking-widest text-[#B8860B] mb-2">Spor</h4>
-                <p className="text-sm leading-relaxed text-stone-700">{activeBrief.narrativeBrief.sport}</p>
-              </div>
+              <NarrativeSection title="Spor" data={activeBrief.narrativeBrief.sport} />
             </>
           )}
           {activeBrief.narrativeBrief.crypto && (
             <>
               <hr className="border-line my-6" />
-              <div>
-                <h4 className="text-[10px] font-bold uppercase tracking-widest text-[#B8860B] mb-2">Kripto</h4>
-                <p className="text-sm leading-relaxed text-stone-700">{activeBrief.narrativeBrief.crypto}</p>
-              </div>
+              <NarrativeSection title="Kripto" data={activeBrief.narrativeBrief.crypto} />
             </>
           )}
         </div>
@@ -219,7 +227,7 @@ export function Dashboard() {
     {/* 4. Portfolio Intelligence */}
     {settings.portfolioEnabled && <section>
       <SectionHeader kicker="02 · Size özel" title="Portföy İstihbaratı" action={<span className="rounded-full bg-accent/50 px-3 py-1 text-[10px] font-bold uppercase tracking-wide">{visiblePortfolio.length} aktif sinyal</span>} />
-      {visiblePortfolio.length ? <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{visiblePortfolio.map(s => <article key={s.ticker} className="card p-5"><div className="flex items-start justify-between"><span className="grid size-10 place-items-center rounded-xl bg-brand font-display font-bold text-accent">{s.ticker}</span><ImpactBadge impact={s.impact} /></div><h3 className="mt-4 text-sm font-bold">{s.headline}</h3><p className="mt-2 text-xs leading-relaxed text-muted">{s.explanation}</p><div className="mt-4 flex items-center justify-between border-t border-line pt-3 text-[10px] font-semibold text-muted"><span>{s.sourceCount && s.sourceCount > 1 ? `${s.sourceCount} kaynak` : s.source}</span><span>{s.relevanceType ?? "Direct"} · {s.relevanceScore}/10</span></div></article>)}</div> : <div className="card p-8 text-center text-xs font-semibold text-muted">No material signal detected</div>}
+      {visiblePortfolio.length ? <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{visiblePortfolio.map(s => <article key={s.ticker} className="card p-5"><div className="flex items-start justify-between"><span className="grid size-10 place-items-center rounded-xl bg-brand font-display font-bold text-accent">{s.ticker}</span><ImpactBadge impact={s.impact} /></div><h3 className="mt-4 text-sm font-bold">{s.headline}</h3><p className="mt-2 text-xs leading-relaxed text-muted">{s.explanation}</p><div className="mt-4 flex flex-col gap-2 border-t border-line pt-3"><div className="flex items-center justify-between text-[10px] font-semibold text-muted"><span>{s.sourceCount && s.sourceCount > 1 ? `${s.sourceCount} kaynak` : s.source}</span><span>{s.relevanceType ?? "Direct"} · {s.relevanceScore}/10</span></div><div className="text-[10px] font-semibold">{s.url ? <a href={s.url} target="_blank" rel="noopener noreferrer" className="text-brand hover:underline">Kaynağı aç ↗</a> : <span className="text-muted opacity-50">Fallback data</span>}</div></div></article>)}</div> : <div className="card p-8 text-center text-xs font-semibold text-muted">No material signal detected</div>}
     </section>}
 
     {/* 5. Economic Calendar */}

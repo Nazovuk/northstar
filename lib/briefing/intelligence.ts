@@ -32,7 +32,8 @@ export function generateSummary(items: NewsItem[], max = 7): Array<{ whatHappene
   return selected.slice(0, max).map((item) => ({
     whatHappened: item.title,
     whyItMatters: whyItMatters(item),
-    portfolioImpact: item.portfolioRelevance === "Direct" ? `Direct risk pressure via ${item.relatedTickers?.join(", ")}` : "Indirect risk pressure"
+    portfolioImpact: item.portfolioRelevance === "Direct" ? `Direct risk pressure via ${item.relatedTickers?.join(", ")}` : "Indirect risk pressure",
+    sources: [{ name: item.source, url: item.sourceUrl }]
   }));
 }
 
@@ -45,7 +46,7 @@ export function generatePortfolioSignals(items: NewsItem[], settings: UserSettin
     const negative = /down|lower|falls|sells|risk|pressure|cuts|misses|drop/i.test(item.title);
     const positive = /wins|growth|surge|raises|beats|contract|expands|higher/i.test(item.title);
     const impact: Impact = negative ? "Negative" : positive || item.category === "AI" || item.category === "Technology" ? "Positive" : "Neutral";
-    return { ticker: p.ticker, headline: item.title, impact, relevanceScore: item.relevanceScore, explanation: `${item.portfolioRelevance} etki: ${item.whyShown ?? whyItMatters(item)}.`, source: item.source, relevanceType: item.portfolioRelevance, sourceCount: item.sourceCount };
+    return { ticker: p.ticker, headline: item.title, impact, relevanceScore: item.relevanceScore, explanation: `${item.portfolioRelevance} etki: ${item.whyShown ?? whyItMatters(item)}.`, source: item.source, url: item.sourceUrl, relevanceType: item.portfolioRelevance, sourceCount: item.sourceCount };
   }).filter((signal): signal is PortfolioSignal => Boolean(signal));
 }
 
@@ -59,19 +60,21 @@ export function generateVerdict(items: NewsItem[], markets: MarketTicker[]): Nor
   return { marketMood, portfolioRisk, watchItem: watch ? `${watch.title}: ${whyItMatters(watch)}.` : "No material signal detected.", actionBias };
 }
 
-export function generateNarrativeBrief(items: NewsItem[], settings: UserSettings): { portfolioMarkets: string; turkey: string; uk: string; world: string; sport?: string; crypto?: string } {
+export function generateNarrativeBrief(items: NewsItem[], settings: UserSettings): { portfolioMarkets: { text: string; sources: Array<{ name: string; url?: string }> }; turkey: { text: string; sources: Array<{ name: string; url?: string }> }; uk: { text: string; sources: Array<{ name: string; url?: string }> }; world: { text: string; sources: Array<{ name: string; url?: string }> }; sport?: { text: string; sources: Array<{ name: string; url?: string }> }; crypto?: { text: string; sources: Array<{ name: string; url?: string }> } } {
   const fallback = "Bugün bu başlık altında güçlü ve karar etkisi yüksek bir sinyal görünmüyor.";
   
   const generateParagraph = (condition: (item: NewsItem) => boolean, template: string) => {
     const candidates = items.filter(condition).sort((a, b) => (b.finalScore ?? 0) - (a.finalScore ?? 0));
-    if (!candidates.length) return fallback;
+    if (!candidates.length) return { text: fallback, sources: [] };
     const top = candidates[0];
     const second = candidates[1];
     let paragraph = `${template} ${top.title}. ${top.summary}`;
+    const sources = [{ name: top.source, url: top.sourceUrl }];
     if (second && second.title !== top.title) {
       paragraph += ` Ayrıca ${second.title.toLowerCase()} konusu da yakından izleniyor.`;
+      sources.push({ name: second.source, url: second.sourceUrl });
     }
-    return paragraph;
+    return { text: paragraph, sources };
   };
 
   const portfolioMarkets = generateParagraph(

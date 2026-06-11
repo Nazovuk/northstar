@@ -48,6 +48,7 @@ export interface PortfolioSignal {
   relevanceScore: number;
   explanation: string;
   source: string;
+  url?: string;
   relevanceType?: PortfolioRelevance;
   sourceCount?: number;
 }
@@ -103,7 +104,7 @@ export interface DailyBrief {
   id: string;
   date: string;
   title: string;
-  summary: Array<{ whatHappened: string; whyItMatters: string; portfolioImpact: string }>;
+  summary: Array<{ whatHappened: string; whyItMatters: string; portfolioImpact: string; sources?: Array<{ name: string; url?: string }> }>;
   markets: MarketTicker[];
   portfolioSignals: PortfolioSignal[];
   news: NewsItem[];
@@ -115,12 +116,12 @@ export interface DailyBrief {
   intelligenceStates?: IntelligenceState[];
   noiseSummary?: NoiseSummary;
   narrativeBrief?: {
-    portfolioMarkets: string;
-    turkey: string;
-    uk: string;
-    world: string;
-    sport?: string;
-    crypto?: string;
+    portfolioMarkets: { text: string; sources: Array<{ name: string; url?: string }> };
+    turkey: { text: string; sources: Array<{ name: string; url?: string }> };
+    uk: { text: string; sources: Array<{ name: string; url?: string }> };
+    world: { text: string; sources: Array<{ name: string; url?: string }> };
+    sport?: { text: string; sources: Array<{ name: string; url?: string }> };
+    crypto?: { text: string; sources: Array<{ name: string; url?: string }> };
   };
 }
 
