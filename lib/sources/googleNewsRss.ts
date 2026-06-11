@@ -44,6 +44,8 @@ function normalizeItem(feed: GoogleFeed, raw: Awaited<ReturnType<typeof fetchRss
     source: raw.source || feed.label,
     sourceTier: "major",
     sourceUrl: raw.link,
+    url: raw.link,
+    origin: "live",
     publishedAt: raw.publishedAt || new Date().toISOString(),
     originalLanguage: feed.language,
     displayLanguage: settings.language === "Turkish" ? "tr" : "en",

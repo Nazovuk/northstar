@@ -51,14 +51,14 @@ export async function generateDailyBrief(options?: { mode?: DataMode; settings?:
   let sourceStatuses: SourceStatus[] = [];
 
   if (mode === "mock") {
-    rawItems = mockBrief.news;
+    rawItems = mockBrief.news.map(i => ({ ...i, origin: i.origin ?? "mock" } as NewsItem));
     sourceStatuses = [mockStatus(rawItems.length), ...disabledStatuses()];
   } else {
     const live = await fetchGoogleNews(settings);
-    rawItems = live.items;
+    rawItems = live.items.map(i => ({ ...i, origin: "live" } as NewsItem));
     sourceStatuses = [...live.statuses, ...disabledStatuses()];
     if (mode === "hybrid") {
-      rawItems = [...live.items, ...mockBrief.news];
+      rawItems = [...rawItems, ...mockBrief.news.map(i => ({ ...i, origin: i.origin ?? "mock" } as NewsItem))];
       sourceStatuses.push(mockStatus(mockBrief.news.length, live.items.length === 0));
     }
   }

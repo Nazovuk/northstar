@@ -40,13 +40,23 @@ export function generateSummary(items: NewsItem[], max = 7): Array<{ whatHappene
 export function generatePortfolioSignals(items: NewsItem[], settings: UserSettings, fallback: PortfolioSignal[]): PortfolioSignal[] {
   return settings.portfolio.map((p) => {
     const candidates = items.filter((item) => item.relatedTickers?.includes(p.ticker) && item.portfolioRelevance !== "Noise")
-      .sort((a, b) => (a.portfolioRelevance === "Direct" ? -1 : 1) - (b.portfolioRelevance === "Direct" ? -1 : 1) || (b.finalScore ?? 0) - (a.finalScore ?? 0));
+      .sort((a, b) => {
+        const aLive = a.origin === "live" ? 1 : 0;
+        const bLive = b.origin === "live" ? 1 : 0;
+        if (aLive !== bLive) return bLive - aLive;
+
+        const aRel = a.portfolioRelevance === "Direct" ? 3 : a.portfolioRelevance === "Sector" ? 2 : 1;
+        const bRel = b.portfolioRelevance === "Direct" ? 3 : b.portfolioRelevance === "Sector" ? 2 : 1;
+        if (aRel !== bRel) return bRel - aRel;
+
+        return (b.finalScore ?? 0) - (a.finalScore ?? 0);
+      });
     const item = candidates[0];
     if (!item) return fallback.find((signal) => signal.ticker === p.ticker);
     const negative = /down|lower|falls|sells|risk|pressure|cuts|misses|drop/i.test(item.title);
     const positive = /wins|growth|surge|raises|beats|contract|expands|higher/i.test(item.title);
     const impact: Impact = negative ? "Negative" : positive || item.category === "AI" || item.category === "Technology" ? "Positive" : "Neutral";
-    return { ticker: p.ticker, headline: item.title, impact, relevanceScore: item.relevanceScore, explanation: `${item.portfolioRelevance} etki: ${item.whyShown ?? whyItMatters(item)}.`, source: item.source, url: item.sourceUrl, relevanceType: item.portfolioRelevance, sourceCount: item.sourceCount };
+    return { ticker: p.ticker, headline: item.title, impact, relevanceScore: item.relevanceScore, explanation: `${item.portfolioRelevance} etki: ${item.whyShown ?? whyItMatters(item)}.`, source: item.source, url: item.url || item.sourceUrl, relevanceType: item.portfolioRelevance, sourceCount: item.sourceCount };
   }).filter((signal): signal is PortfolioSignal => Boolean(signal));
 }
 

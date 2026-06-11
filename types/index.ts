@@ -16,6 +16,8 @@ export interface NewsItem {
   source: string;
   sourceTier?: SourceTier;
   sourceUrl?: string;
+  url?: string;
+  origin?: "live" | "mock" | "fallback";
   publishedAt: string;
   originalLanguage: Language;
   displayLanguage: Language;
