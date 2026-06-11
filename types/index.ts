@@ -1,0 +1,170 @@
+export type Impact = "Positive" | "Negative" | "Neutral";
+export type Classification = "Must Know" | "Watch" | "Background" | "Ignore";
+export type Language = "tr" | "en";
+export type SourceTier = "official" | "major" | "specialist" | "unknown";
+export type PortfolioRelevance = "Direct" | "Sector" | "Macro" | "Noise";
+export type DataMode = "mock" | "live" | "hybrid";
+export type SourceFetchStatus = "success" | "unavailable" | "disabled" | "fallback";
+export type SourceKind = "RSS" | "API" | "official" | "mock";
+
+export interface NewsItem {
+  id: string;
+  title: string;
+  summary: string;
+  region: "UK" | "Türkiye" | "Dünya" | "USA" | "Europe" | "China";
+  category: string;
+  source: string;
+  sourceTier?: SourceTier;
+  sourceUrl?: string;
+  publishedAt: string;
+  originalLanguage: Language;
+  displayLanguage: Language;
+  relevanceScore: number;
+  impactScore: number;
+  urgencyScore: number;
+  sourceReliabilityScore: number;
+  noiseScore: number;
+  matchedInterests?: string[];
+  whyShown?: string;
+  portfolioRelevance?: PortfolioRelevance;
+  relatedTickers?: string[];
+  sourceCount?: number;
+  duplicateOf?: string;
+  finalScore?: number;
+  classification?: Classification;
+}
+
+export interface MarketTicker {
+  symbol: string;
+  name: string;
+  value: string;
+  change: number;
+}
+
+export interface PortfolioSignal {
+  ticker: string;
+  headline: string;
+  impact: Impact;
+  relevanceScore: number;
+  explanation: string;
+  source: string;
+  relevanceType?: PortfolioRelevance;
+  sourceCount?: number;
+}
+
+export interface NorthstarVerdict {
+  marketMood: "Risk-on" | "Neutral" | "Risk-off";
+  portfolioRisk: "Low" | "Medium" | "High";
+  watchItem: string;
+  actionBias: "Observe" | "Review" | "Reduce risk" | "Opportunity watch";
+}
+
+export interface NoiseSummary {
+  rawItemsScanned: number;
+  duplicatesCollapsed: number;
+  lowValueIgnored: number;
+  clickbaitIgnored: number;
+  finalItemsShown: number;
+}
+
+export interface EconomicEvent {
+  id: string;
+  date: string;
+  time: string;
+  country: string;
+  event: string;
+  importance: "High" | "Medium" | "Low";
+  period: "Today" | "This week";
+}
+
+export interface UserSettings {
+  portfolio: Array<{ ticker: string; company: string; sector: string }>;
+  regions: string[];
+  countries: string[];
+  sectors: string[];
+  themes: string[];
+  sourceStates?: Record<string, { enabled: boolean; priority: "High" | "Medium" | "Low" }>;
+  language: "Turkish" | "English";
+  density: "Minimal" | "Standard" | "Detailed";
+  maxNewsPerSection: number;
+  sportsEnabled: boolean;
+  cryptoEnabled: boolean;
+  turkeyEnabled: boolean;
+  portfolioEnabled: boolean;
+}
+
+export interface IntelligenceState {
+  id: string;
+  label: string;
+  value: "Positive" | "Healthy" | "Neutral" | "Elevated" | "Negative" | "Rising";
+}
+
+export interface DailyBrief {
+  id: string;
+  date: string;
+  title: string;
+  summary: Array<{ whatHappened: string; whyItMatters: string; portfolioImpact: string }>;
+  markets: MarketTicker[];
+  portfolioSignals: PortfolioSignal[];
+  news: NewsItem[];
+  events: EconomicEvent[];
+  stats: { scanned: number; kept: number; ignored: number; mustKnow: number };
+  generatedAt?: string;
+  regionalNews?: Partial<Record<NewsItem["region"], NewsItem[]>>;
+  verdict?: NorthstarVerdict;
+  intelligenceStates?: IntelligenceState[];
+  noiseSummary?: NoiseSummary;
+  narrativeBrief?: {
+    portfolioMarkets: string;
+    turkey: string;
+    uk: string;
+    world: string;
+    sport?: string;
+    crypto?: string;
+  };
+}
+
+export interface SourceConfig {
+  id: string;
+  name: string;
+  description: string;
+  categories: string[];
+  status: "Ready" | "Planned";
+  type: "RSS" | "Public page" | "Official API" | "Filing";
+  reliability: number;
+}
+
+export interface RawFeedItem {
+  id: string;
+  title: string;
+  link: string;
+  description: string;
+  publishedAt: string;
+  source?: string;
+}
+
+export interface SourceConnector {
+  id: string;
+  name: string;
+  tier: SourceTier;
+  fetchNews(): Promise<NewsItem[]>;
+}
+
+export interface SourceStatus {
+  id: string;
+  name: string;
+  enabled: boolean;
+  type: SourceKind;
+  status: SourceFetchStatus;
+  lastFetchTime: string;
+  itemCount: number;
+  error?: string;
+}
+
+export interface BriefGenerationResult {
+  brief: DailyBrief;
+  sourceStatuses: SourceStatus[];
+  rawCount: number;
+  filteredCount: number;
+  mode: DataMode;
+}

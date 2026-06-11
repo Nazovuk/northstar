@@ -1,0 +1,18 @@
+import { ArrowDownRight, ArrowUpRight, Minus } from "lucide-react";
+import type { Impact } from "@/types";
+
+export function Change({ value }: { value: number }) {
+  const positive = value > 0;
+  const neutral = value === 0;
+  const Icon = neutral ? Minus : positive ? ArrowUpRight : ArrowDownRight;
+  return <span className={`inline-flex items-center gap-0.5 text-xs font-bold ${neutral ? "text-muted" : positive ? "text-emerald-700" : "text-rose-700"}`}><Icon size={13} />{Math.abs(value).toFixed(2)}%</span>;
+}
+
+export function ImpactBadge({ impact }: { impact: Impact }) {
+  const style = impact === "Positive" ? "bg-emerald-50 text-emerald-700" : impact === "Negative" ? "bg-rose-50 text-rose-700" : "bg-stone-100 text-stone-600";
+  return <span className={`rounded-full px-2 py-1 text-[10px] font-bold uppercase tracking-wide ${style}`}>{impact}</span>;
+}
+
+export function SectionHeader({ kicker, title, action }: { kicker: string; title: string; action?: React.ReactNode }) {
+  return <div className="mb-4 flex items-end justify-between gap-4"><div><p className="eyebrow mb-1">{kicker}</p><h2 className="section-title">{title}</h2></div>{action}</div>;
+}

@@ -1,0 +1,14 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+* { box-sizing: border-box; }
+body { color: #15201c; background: #f5f7f4; }
+::selection { background: #cde25b; color: #163f32; }
+
+@layer components {
+  .card { @apply rounded-2xl border border-line bg-panel shadow-card; }
+  .eyebrow { @apply text-[10px] font-bold uppercase tracking-[0.2em] text-muted; }
+  .section-title { @apply font-display text-2xl font-semibold tracking-tight text-ink; }
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-full border border-line bg-white px-4 py-2 text-sm font-semibold transition hover:border-brand hover:text-brand; }
+}
