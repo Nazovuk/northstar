@@ -156,7 +156,7 @@ export function generatePortfolioSignals(items: NewsItem[], settings: UserSettin
       priorityScore,
       sourceDiversity,
       diagnostics
-    };
+    } as PortfolioSignal;
   }).filter((signal): signal is PortfolioSignal => signal !== null);
 }
 
