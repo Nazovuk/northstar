@@ -70,7 +70,18 @@ export function Dashboard() {
   useEffect(() => {
     const read = () => {
       const stored = localStorage.getItem("northstar-settings");
-      const next = stored ? JSON.parse(stored) as UserSettings : defaultSettings;
+      let next = stored ? JSON.parse(stored) as UserSettings : defaultSettings;
+      
+      // Fallback/migration for legacy portfolio field
+      if (!next.watchlist || !Array.isArray(next.watchlist)) {
+        let migratedWatchlist = defaultSettings.watchlist;
+        if (next.portfolio && Array.isArray(next.portfolio)) {
+          const mapped = next.portfolio.map((p: any) => typeof p === "string" ? p : p.ticker).filter(Boolean);
+          if (mapped.length > 0) migratedWatchlist = Array.from(new Set([...migratedWatchlist, ...mapped]));
+        }
+        next = { ...next, watchlist: migratedWatchlist };
+      }
+
       setSettings(next);
       void loadBrief(next, false);
     };
@@ -93,7 +104,12 @@ export function Dashboard() {
 
   const summaryCount = settings.density === "Minimal" ? 3 : settings.density === "Detailed" ? 7 : 5;
   const regionalLimit = Math.min(settings.maxNewsPerSection, settings.density === "Minimal" ? 3 : 5);
-  const visiblePortfolio = activeBrief.portfolioSignals.filter((signal) => (settings.watchlist || []).includes(signal.ticker));
+  
+  const activeWatchlist = Array.isArray(settings.watchlist) && settings.watchlist.length > 0 
+    ? settings.watchlist 
+    : defaultSettings.watchlist;
+    
+  const visiblePortfolio = activeBrief.portfolioSignals.filter((signal) => activeWatchlist.includes(signal.ticker));
   const visibleMarkets = activeBrief.markets.filter((ticker) => settings.cryptoEnabled || ticker.symbol !== "BTC");
   const byRegion = (region: NewsItem["region"]) => sortedNews.filter(n => n.region === region && n.classification !== "Ignore").slice(0, regionalLimit);
 
