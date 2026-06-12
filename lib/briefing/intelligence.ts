@@ -126,7 +126,7 @@ export function generatePortfolioSignals(items: NewsItem[], settings: UserSettin
       if (noiseScore > 70) continue; // REJECT
 
       // PHASE 4 & Sentiment Engine
-      let sentiment: string = "Neutral";
+      let sentiment: Sentiment = "Neutral";
       let sentimentScore = 5;
       const bullishCatalysts = ["Guidance Raise", "Analyst Upgrade", "Contract Win", "Insider Buy", "Earnings Beat", "Partnership", "AI Infrastructure", "Share Buyback", "Regulatory Approval", "Product Launch"];
       const bearishCatalysts = ["Guidance Cut", "Analyst Downgrade", "Contract Loss", "Insider Sell", "Earnings Miss", "Regulatory Risk", "SEC Investigation", "Lawsuit", "Bankruptcy Risk", "Dividend Change", "Capital Raise", "Management Change"];
@@ -165,7 +165,7 @@ export function generatePortfolioSignals(items: NewsItem[], settings: UserSettin
       let legacyImpact: Impact = "Neutral";
       if (sentiment === "Bullish") legacyImpact = "High Conviction";
       else if (sentiment === "Bearish") legacyImpact = "High Risk";
-      else if (sentiment === "Moderately Bullish") legacyImpact = "Bullish";
+      else if ((sentiment as Sentiment) === "Moderately Bullish") legacyImpact = "Bullish";
       else if (sentiment === "Moderately Bearish") legacyImpact = "Bearish";
 
       const signal: PortfolioSignal = {
