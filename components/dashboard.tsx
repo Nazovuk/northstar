@@ -93,7 +93,7 @@ export function Dashboard() {
 
   const summaryCount = settings.density === "Minimal" ? 3 : settings.density === "Detailed" ? 7 : 5;
   const regionalLimit = Math.min(settings.maxNewsPerSection, settings.density === "Minimal" ? 3 : 5);
-  const visiblePortfolio = activeBrief.portfolioSignals.filter((signal) => settings.portfolio.some(p => p.ticker === signal.ticker));
+  const visiblePortfolio = activeBrief.portfolioSignals.filter((signal) => (settings.watchlist || []).includes(signal.ticker));
   const visibleMarkets = activeBrief.markets.filter((ticker) => settings.cryptoEnabled || ticker.symbol !== "BTC");
   const byRegion = (region: NewsItem["region"]) => sortedNews.filter(n => n.region === region && n.classification !== "Ignore").slice(0, regionalLimit);
 

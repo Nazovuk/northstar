@@ -101,7 +101,7 @@ export async function generateDailyBrief(options?: { mode?: DataMode; settings?:
       markets: settings.cryptoEnabled ? mockBrief.markets : mockBrief.markets.filter((ticker) => ticker.symbol !== "BTC"),
       events: mockBrief.events.filter((event) =>
         ["UK", "USA", "Türkiye"].includes(event.country) ||
-        settings.portfolio.some((p) => event.event.toUpperCase().includes(p.ticker))
+        (settings.watchlist || []).some((ticker) => event.event.toUpperCase().includes(ticker))
       ),
       regionalNews: {
         UK: kept.filter((item) => item.region === "UK").slice(0, settings.maxNewsPerSection),

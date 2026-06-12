@@ -1,12 +1,13 @@
 import fs from 'fs';
 import { fetchGoogleNews } from '../lib/sources/googleNewsRss.js';
 import { filterAndScore } from '../lib/filtering/score.js';
-
+import { defaultSettings } from '../lib/mock-data/data.js';
+import type { UserSettings, NewsItem } from '../types/index.js';
 async function run() {
-  const settings = {
+  const settings: UserSettings = {
+    ...defaultSettings,
     portfolioEnabled: true,
     watchlist: [],
-    categories: ["Macro", "Markets", "Politics"],
     regions: ["UK", "Türkiye", "Dünya"],
     density: "Detailed"
   };
@@ -14,7 +15,7 @@ async function run() {
   console.log("Fetching live news...");
   const live = await fetchGoogleNews(settings);
   
-  const rawItems = live.items.map(i => ({ ...i, origin: "live" }));
+  const rawItems: NewsItem[] = live.items.map(i => ({ ...i, origin: "live" as const }));
   
   const trRaw = rawItems.filter(i => i.region === "Türkiye");
   const ukRaw = rawItems.filter(i => i.region === "UK");
@@ -25,7 +26,7 @@ async function run() {
   console.log(`\n--- UK RSS COUNT: ${ukRaw.length} ---`);
   ukRaw.forEach(i => console.log(`  [${i.category}] ${i.title}`));
 
-  const scored = filterAndScore(rawItems, settings);
+  const scored = filterAndScore(rawItems, settings.sourceStates);
   const kept = scored.filter(i => i.classification !== "Ignore");
   
   const trKept = kept.filter(i => i.region === "Türkiye");

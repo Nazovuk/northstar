@@ -39,8 +39,8 @@ export function generateSummary(items: NewsItem[], max = 7): Array<{ whatHappene
 }
 
 export function generatePortfolioSignals(items: NewsItem[], settings: UserSettings, fallback: PortfolioSignal[]): PortfolioSignal[] {
-  return settings.portfolio.map((p) => {
-    const candidates = items.filter((item) => item.relatedTickers?.includes(p.ticker) && item.portfolioRelevance !== "Noise")
+  return (settings.watchlist || []).map((ticker) => {
+    const candidates = items.filter((item) => item.relatedTickers?.includes(ticker) && item.portfolioRelevance !== "Noise")
       .sort((a, b) => {
         const aLive = a.origin === "live" ? 1 : 0;
         const bLive = b.origin === "live" ? 1 : 0;
@@ -54,10 +54,10 @@ export function generatePortfolioSignals(items: NewsItem[], settings: UserSettin
       });
     const item = candidates[0];
     if (!item) {
-      const mockFallback = fallback.find((signal) => signal.ticker === p.ticker);
+      const mockFallback = fallback.find((signal) => signal.ticker === ticker);
       if (mockFallback) return mockFallback;
       return {
-        ticker: p.ticker,
+        ticker: ticker,
         headline: "No recent live source found",
         impact: "Neutral",
         relevanceScore: 0,
@@ -70,7 +70,7 @@ export function generatePortfolioSignals(items: NewsItem[], settings: UserSettin
     const negative = /down|lower|falls|sells|risk|pressure|cuts|misses|drop/i.test(item.title);
     const positive = /wins|growth|surge|raises|beats|contract|expands|higher/i.test(item.title);
     const impact: Impact = negative ? "Negative" : positive || item.category === "AI" || item.category === "Technology" ? "Positive" : "Neutral";
-    return { ticker: p.ticker, headline: item.title, impact, relevanceScore: item.relevanceScore, explanation: `${item.portfolioRelevance} etki: ${item.whyShown ?? whyItMatters(item)}.`, source: item.source, url: item.url || item.sourceUrl, relevanceType: item.portfolioRelevance, sourceCount: item.sourceCount };
+    return { ticker: ticker, headline: item.title, impact, relevanceScore: item.relevanceScore, explanation: `${item.portfolioRelevance} etki: ${item.whyShown ?? whyItMatters(item)}.`, source: item.source, url: item.url || item.sourceUrl, relevanceType: item.portfolioRelevance, sourceCount: item.sourceCount };
   }).filter((signal): signal is PortfolioSignal => Boolean(signal));
 }
 
