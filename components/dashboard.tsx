@@ -326,6 +326,17 @@ export function Dashboard() {
                     <div className="text-[10px] font-semibold">
                       {s.url ? <a href={s.url} target="_blank" rel="noopener noreferrer" className="text-brand hover:underline">Kaynağı aç ↗</a> : <span className="text-muted opacity-50">Signal via external aggregator</span>}
                     </div>
+                    {s.diagnostics && (
+                      <details className="mt-2 text-[9px] text-muted font-mono bg-paper p-2 rounded cursor-pointer">
+                        <summary className="font-semibold mb-1">Diagnostics</summary>
+                        Conviction = {s.convictionScore}<br/>
+                        Impact = {s.diagnostics.impact}<br/>
+                        Sentiment = {s.diagnostics.sentiment}<br/>
+                        Diversity = {s.diagnostics.diversity * 10}<br/>
+                        Freshness = {s.diagnostics.freshness * 10}<br/>
+                        Reliability = {s.diagnostics.reliability}
+                      </details>
+                    )}
                   </div>
                 </article>
               ))}

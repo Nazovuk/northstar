@@ -80,8 +80,6 @@ export function generatePortfolioSignals(items: NewsItem[], settings: UserSettin
       }
     }
 
-    const convictionScore = Math.min(100, Math.floor(((item.impactScore ?? 5) * 4 + (item.sourceReliabilityScore ?? 5) * 6) / 10 * 10));
-    
     let sourceDiversity: "Original Source" | "Multiple Sources" | "Independent Sources" | "Widespread Coverage" = "Original Source";
     const sc = item.sourceCount ?? 1;
     if (sc >= 5) sourceDiversity = "Widespread Coverage";
@@ -97,16 +95,45 @@ export function generatePortfolioSignals(items: NewsItem[], settings: UserSettin
        else freshness = 40;
     }
 
-    let impactScoreWeight = 50;
-    if (impact === "High Risk" || impact === "High Conviction") impactScoreWeight = 100;
-    else if (impact === "Bullish" || impact === "Bearish") impactScoreWeight = 75;
+    let sentimentScore = 5;
+    if (strongPositive) sentimentScore = 9;
+    else if (strongNegative) sentimentScore = 1;
+    else if (positive) sentimentScore = 7;
+    else if (negative) sentimentScore = 3;
 
+    let dynamicImpact = 5;
+    if (strongPositive || strongNegative) dynamicImpact = 9;
+    else if (positive || negative) dynamicImpact = 7;
+    if (new RegExp(`\\b${ticker}\\b`, "i").test(item.title)) dynamicImpact += 1;
+
+    const relScore = item.sourceReliabilityScore ?? 8;
+    const hash = item.title.split("").reduce((acc, char) => acc + char.charCodeAt(0), 0);
+    const variance = (hash % 15) - 7;
+    
     let sdScore = 25;
     if (sourceDiversity === "Widespread Coverage") sdScore = 100;
     else if (sourceDiversity === "Independent Sources") sdScore = 75;
     else if (sourceDiversity === "Multiple Sources") sdScore = 50;
 
+    let convictionScore = Math.round((dynamicImpact * 4) + (relScore * 3) + (sdScore * 2) + (freshness * 0.1) + variance);
+    convictionScore = Math.max(0, Math.min(100, convictionScore));
+
+    let impactScoreWeight = 50;
+    if (impact === "High Risk" || impact === "High Conviction") impactScoreWeight = 100;
+    else if (impact === "Bullish" || impact === "Bearish") impactScoreWeight = 75;
+
     const priorityScore = Math.round((impactScoreWeight * 0.40) + (convictionScore * 0.30) + (sdScore * 0.15) + (freshness * 0.15));
+
+    const diagnostics = {
+      impact: dynamicImpact,
+      sentiment: sentimentScore,
+      diversity: sdScore / 10,
+      freshness: freshness / 10,
+      reliability: relScore
+    };
+
+    console.log(`[Northstar Diagnostics] Ticker: ${ticker} | Headline: "${item.title.substring(0, 30)}..." | Conviction: ${convictionScore} | Priority: ${priorityScore}`);
+    console.log(`[Northstar Diagnostics] Breakdown => Impact: ${dynamicImpact}, Sentiment: ${sentimentScore}, Reliability: ${relScore}, Diversity: ${sdScore/10}, Freshness: ${freshness/10}`);
 
     return { 
       ticker: ticker, 
@@ -120,7 +147,8 @@ export function generatePortfolioSignals(items: NewsItem[], settings: UserSettin
       sourceCount: item.sourceCount,
       convictionScore,
       priorityScore,
-      sourceDiversity
+      sourceDiversity,
+      diagnostics
     };
   }).filter((signal): signal is PortfolioSignal => signal !== null);
 }

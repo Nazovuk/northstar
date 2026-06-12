@@ -53,6 +53,16 @@ export interface PortfolioSignal {
   url?: string;
   relevanceType?: PortfolioRelevance;
   sourceCount?: number;
+  convictionScore: number;
+  priorityScore: number;
+  sourceDiversity: "Original Source" | "Multiple Sources" | "Independent Sources" | "Widespread Coverage";
+  diagnostics: {
+    impact: number;
+    sentiment: number;
+    diversity: number;
+    freshness: number;
+    reliability: number;
+  };
 }
 
 export interface NorthstarVerdict {
