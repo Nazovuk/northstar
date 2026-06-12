@@ -152,12 +152,16 @@ export function Dashboard() {
           <p className="text-[10px] font-bold uppercase tracking-widest text-muted mb-2">Market Pulse</p>
           <div className="flex gap-2 overflow-x-auto pb-2 scrollbar-hide">
             {visibleMarkets.map(t => (
-              <div key={t.symbol} className="min-w-[120px] border border-line bg-white/50 backdrop-blur-sm rounded-lg px-3 py-2 flex flex-col justify-between shrink-0">
-                <p className="text-[9px] font-bold uppercase tracking-widest text-muted">{t.name}</p>
-                <div className="mt-1 flex items-center justify-between gap-2">
-                  <p className="text-sm font-bold">{t.value}</p>
-                  <Change value={t.change} />
+              <div key={t.symbol} className={`min-w-[140px] border ${t.status === "stale" ? "border-amber-200 bg-amber-50/30" : t.status === "unavailable" ? "border-red-200 bg-red-50/30" : "border-line bg-white/50"} backdrop-blur-sm rounded-lg px-3 py-2 flex flex-col justify-between shrink-0`}>
+                <div className="flex items-center justify-between gap-2">
+                  <p className="text-[9px] font-bold uppercase tracking-widest text-muted">{t.name}</p>
+                  <span className={`w-1.5 h-1.5 rounded-full ${t.status === "live" ? "bg-emerald-500" : t.status === "stale" ? "bg-amber-500" : "bg-red-500"}`} title={t.status} />
                 </div>
+                <div className="mt-1.5 flex items-center justify-between gap-2">
+                  <p className="text-sm font-bold">{t.value}</p>
+                  {t.change !== null && <Change value={t.change} />}
+                </div>
+                <p className="mt-1.5 text-[8px] font-medium uppercase tracking-wider text-muted opacity-80">{t.source} · {t.updatedAt}</p>
               </div>
             ))}
           </div>

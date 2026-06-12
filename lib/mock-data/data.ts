@@ -62,17 +62,7 @@ export const brief: DailyBrief = {
     { id: "uk", label: "UK Economy", value: "Healthy" },
     { id: "geopolitics", label: "Geopolitical Risk", value: "Rising" }
   ],
-  markets: [
-    { symbol: "SPX", name: "S&P 500", value: "5,428.31", change: 0.34 },
-    { symbol: "NDX", name: "Nasdaq", value: "19,074.22", change: 0.12 },
-    { symbol: "UKX", name: "FTSE 100", value: "8,241.18", change: -0.21 },
-    { symbol: "XU100", name: "BIST 100", value: "10,382.44", change: 1.14 },
-    { symbol: "BRENT", name: "Brent", value: "$82.16", change: -0.08 },
-    { symbol: "GOLD", name: "Gold", value: "$2,328", change: 0.48 },
-    { symbol: "BTC", name: "Bitcoin", value: "$68,420", change: 1.82 },
-    { symbol: "GBPUSD", name: "GBP/USD", value: "1.2814", change: 0.31 },
-    { symbol: "USDTRY", name: "USD/TRY", value: "32.44", change: 0.09 },
-  ],
+  markets: [],
   portfolioSignals: [
     { ticker: "AMD", headline: "AI hızlandırıcı talebi güçlü kalıyor", impact: "Bullish", relevanceScore: 9, explanation: "Bulut yatırımları veri merkezi gelir görünümünü destekliyor.", source: "Company IR" },
     { ticker: "NBIS", headline: "Yeni kapasite yatırımı açıklandı", impact: "Bullish", relevanceScore: 8, explanation: "Büyüme anlatısını güçlendiriyor, uygulama riski izlenmeli.", source: "SEC Filing" },

@@ -1,4 +1,4 @@
-import type { Impact, MarketTicker, NewsItem, NorthstarVerdict, PortfolioSignal, UserSettings, CatalystType, Sentiment, ConfidenceBadge } from "@/types";
+import type { Impact, MarketItem, NewsItem, NorthstarVerdict, PortfolioSignal, UserSettings, CatalystType, Sentiment, ConfidenceBadge } from "@/types";
 
 const priority = (item: NewsItem) => item.portfolioRelevance === "Direct" ? 0 : item.category === "Markets" ? 1 : item.region === "UK" ? 2 : item.region === "Türkiye" ? 3 : 4;
 
@@ -219,8 +219,8 @@ export function generatePortfolioSignals(items: NewsItem[], settings: UserSettin
   return signals.sort((a, b) => b.priorityScore - a.priorityScore);
 }
 
-export function generateVerdict(items: NewsItem[], markets: MarketTicker[]): NorthstarVerdict {
-  const marketAverage = markets.reduce((sum, market) => sum + market.change, 0) / markets.length;
+export function generateVerdict(items: NewsItem[], markets: MarketItem[]): NorthstarVerdict {
+  const marketAverage = markets.reduce((sum, market) => sum + (market.change || 0), 0) / markets.length;
   const highRisk = items.filter((item) => item.classification === "Must Know" && (item.portfolioRelevance === "Direct" || item.category === "Markets")).length;
   const marketMood = marketAverage > 0.35 ? "Risk-on" : marketAverage < -0.35 ? "Risk-off" : "Neutral";
   const portfolioRisk = highRisk >= 3 ? "High" : highRisk >= 1 ? "Medium" : "Low";

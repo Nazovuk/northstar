@@ -1,6 +1,7 @@
 import { applyPortfolioRelevance } from "@/lib/filtering/portfolio";
 import { deduplicateNews, filterAndScore, isClickbait } from "@/lib/filtering/score";
 import { generatePortfolioSignals, generateSummary, generateVerdict, generateNarrativeBrief } from "@/lib/briefing/intelligence";
+import { fetchMarketPulse } from "@/lib/sources/marketData";
 import { brief as mockBrief, defaultSettings } from "@/lib/mock-data/data";
 import { fetchGoogleNews } from "@/lib/sources/googleNewsRss";
 import { sourceConnectors } from "@/lib/sources";
@@ -82,6 +83,7 @@ export async function generateDailyBrief(options?: { mode?: DataMode; settings?:
   }
 
   const narrativeBrief = generateNarrativeBrief(kept, settings);
+  const liveMarkets = await fetchMarketPulse();
   const duplicatesCollapsed = settingsApplied.length - deduplicated.length;
   const clickbaitIgnored = scored.filter((item) => isClickbait(item) && item.classification === "Ignore").length;
   const lowValueIgnored = scored.filter((item) => !isClickbait(item) && item.classification === "Ignore").length;
@@ -98,7 +100,7 @@ export async function generateDailyBrief(options?: { mode?: DataMode; settings?:
       narrativeBrief,
       news: scored,
       portfolioSignals,
-      markets: settings.cryptoEnabled ? mockBrief.markets : mockBrief.markets.filter((ticker) => ticker.symbol !== "BTC"),
+      markets: settings.cryptoEnabled ? liveMarkets : liveMarkets.filter((ticker) => ticker.symbol !== "BTC-USD"),
       events: mockBrief.events.filter((event) =>
         ["UK", "USA", "Türkiye"].includes(event.country) ||
         (settings.watchlist || []).some((ticker) => event.event.toUpperCase().includes(ticker))
@@ -114,7 +116,7 @@ export async function generateDailyBrief(options?: { mode?: DataMode; settings?:
         ignored: scored.filter((item) => item.classification === "Ignore").length,
         mustKnow: scored.filter((item) => item.classification === "Must Know").length,
       },
-      verdict: generateVerdict(kept, mockBrief.markets),
+      verdict: generateVerdict(kept, liveMarkets),
       noiseSummary: { rawItemsScanned: rawCount, duplicatesCollapsed, lowValueIgnored, clickbaitIgnored, finalItemsShown: kept.length },
     },
   };

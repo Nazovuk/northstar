@@ -36,11 +36,14 @@ export interface NewsItem {
   classification?: Classification;
 }
 
-export interface MarketTicker {
+export interface MarketItem {
   symbol: string;
   name: string;
   value: string;
-  change: number;
+  change: number | null;
+  source: string;
+  updatedAt: string;
+  status: "live" | "stale" | "unavailable";
 }
 
 export type ConfidenceBadge = "Very High Confidence" | "High Confidence" | "Medium Confidence" | "Low Confidence";
@@ -139,7 +142,7 @@ export interface DailyBrief {
   date: string;
   title: string;
   summary: Array<{ whatHappened: string; whyItMatters: string; portfolioImpact: string; sources?: Array<{ name: string; url?: string }> }>;
-  markets: MarketTicker[];
+  markets: MarketItem[];
   portfolioSignals: PortfolioSignal[];
   news: NewsItem[];
   events: EconomicEvent[];
