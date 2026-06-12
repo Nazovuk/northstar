@@ -22,8 +22,6 @@ export function SettingsForm() {
   const [hydrated, setHydrated] = useState(false);
   const [saved, setSaved] = useState(false);
 
-  // Watchlist Search
-  const [watchlistQuery, setWatchlistQuery] = useState("");
 
   // Taxonomy Searches
   const [searchQueries, setSearchQueries] = useState({ regions: "", countries: "", sectors: "", themes: "" });
@@ -33,6 +31,12 @@ export function SettingsForm() {
     if (stored) {
       try {
         const parsed = JSON.parse(stored);
+        let migratedWatchlist = Array.isArray(parsed.watchlist) ? parsed.watchlist : defaultSettings.watchlist;
+        if (parsed.portfolio && Array.isArray(parsed.portfolio)) {
+          const mapped = parsed.portfolio.map((p: any) => typeof p === "string" ? p : p.ticker).filter(Boolean);
+          if (mapped.length > 0) migratedWatchlist = Array.from(new Set([...migratedWatchlist, ...mapped]));
+        }
+
         setSettings({
           ...defaultSettings,
           ...parsed,
@@ -40,7 +44,7 @@ export function SettingsForm() {
           countries: Array.isArray(parsed.countries) ? parsed.countries : defaultSettings.countries,
           sectors: Array.isArray(parsed.sectors) ? parsed.sectors : defaultSettings.sectors,
           themes: Array.isArray(parsed.themes) ? parsed.themes : defaultSettings.themes,
-          portfolio: Array.isArray(parsed.portfolio) ? parsed.portfolio : defaultSettings.portfolio,
+          watchlist: migratedWatchlist,
         });
       } catch (e) {
         setSettings(defaultSettings);
@@ -61,25 +65,6 @@ export function SettingsForm() {
   };
   const save = () => { setSaved(true); setTimeout(() => setSaved(false), 1800); };
 
-  const matchedWatchlist = useMemo(() => {
-    if (!watchlistQuery.trim()) return [];
-    const q = watchlistQuery.toLowerCase();
-    return WatchlistRegistry.filter(w => 
-      w.ticker.toLowerCase().includes(q) || 
-      w.companyName.toLowerCase().includes(q) ||
-      w.aliases.some(a => a.toLowerCase().includes(q))
-    ).filter(w => !settings.portfolio?.some(p => p.ticker === w.ticker));
-  }, [watchlistQuery, settings.portfolio]);
-
-  const addWatchlist = (w: typeof WatchlistRegistry[0]) => {
-    update("portfolio", [...settings.portfolio, { ticker: w.ticker, company: w.companyName, sector: w.sector }]);
-    setWatchlistQuery("");
-  };
-
-  const removeWatchlist = (ticker: string) => {
-    const arr = Array.isArray(settings.portfolio) ? settings.portfolio : defaultSettings.portfolio;
-    update("portfolio", arr.filter(p => p.ticker !== ticker));
-  };
 
   return <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
     <div className="space-y-6">
@@ -87,39 +72,10 @@ export function SettingsForm() {
         <p className="eyebrow">Portfolio</p>
         <h2 className="mt-1 font-display text-2xl font-semibold">Watchlist Intelligence</h2>
         
-        <div className="mt-5 flex flex-wrap gap-2">
-          {(Array.isArray(settings.portfolio) ? settings.portfolio : defaultSettings.portfolio).map(p => (
-            <span key={p.ticker} className="flex items-center gap-2 rounded-full bg-brand pl-3 pr-2 py-1.5 text-xs font-bold text-white">
-              {p.ticker} <span className="font-normal opacity-70">({p.company})</span>
-              <button onClick={() => removeWatchlist(p.ticker)} className="hover:bg-white/20 p-0.5 rounded-full"><X size={12} /></button>
-            </span>
-          ))}
-        </div>
-        
-        <div className="mt-4 relative max-w-sm">
-          <div className="relative">
-            <Search size={14} className="absolute left-4 top-1/2 -translate-y-1/2 text-muted" />
-            <input 
-              value={watchlistQuery} 
-              onChange={e => setWatchlistQuery(e.target.value)} 
-              placeholder="Search company or ticker" 
-              className="w-full rounded-xl border border-line bg-paper pl-10 pr-4 py-3 text-sm outline-none focus:border-brand" 
-            />
-          </div>
-          {matchedWatchlist.length > 0 && (
-            <div className="absolute z-10 mt-2 w-full rounded-xl border border-line bg-white shadow-xl max-h-60 overflow-auto">
-              {matchedWatchlist.map(w => (
-                <button 
-                  key={w.ticker} 
-                  onClick={() => addWatchlist(w)}
-                  className="w-full text-left px-4 py-3 hover:bg-paper border-b border-line last:border-0"
-                >
-                  <p className="text-sm font-bold text-ink">{w.ticker} <span className="font-medium text-muted ml-2">{w.companyName}</span></p>
-                  <p className="text-[10px] uppercase font-bold text-muted mt-1">{w.sector} · {w.country}</p>
-                </button>
-              ))}
-            </div>
-          )}
+        <div className="mt-5 p-4 rounded-xl bg-stone-100/50 border border-line flex items-center justify-center text-center">
+          <p className="text-sm font-semibold text-muted">
+            Portföy izleme listesi artık <span className="text-ink">Kaynaklar &gt; Portfolio Watchlist</span> bölümünden yönetilir.
+          </p>
         </div>
       </section>
 

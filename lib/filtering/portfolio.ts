@@ -4,24 +4,24 @@ import { WatchlistRegistry } from "@/types/watchlist";
 const sectorCategories = new Set(["Semiconductors", "Healthcare", "Energy", "Defence", "Financials", "Industrial", "Technology"]);
 const macroCategories = new Set(["Macro", "Markets", "Inflation", "Interest Rates", "Elections", "Geopolitics"]);
 
-export function applyPortfolioRelevance(items: NewsItem[], portfolio: Array<{ ticker: string; company: string; sector: string }>): NewsItem[] {
+export function applyPortfolioRelevance(items: NewsItem[], watchlist: string[]): NewsItem[] {
   return items.map((item) => {
     const haystack = `${item.title} ${item.summary}`.toLowerCase();
     const matchedTickers = new Set(item.relatedTickers ?? []);
     
     let isDirect = false;
 
-    for (const p of portfolio) {
-      if (matchedTickers.has(p.ticker)) {
+    for (const ticker of (watchlist || [])) {
+      if (matchedTickers.has(ticker)) {
         isDirect = true;
         continue;
       }
       
-      const entry = WatchlistRegistry.find(w => w.ticker === p.ticker);
+      const entry = WatchlistRegistry.find(w => w.ticker === ticker);
       let matchFound = false;
 
       if (!entry) {
-        if (new RegExp(`\\b${p.ticker}\\b`, "i").test(haystack) || haystack.includes(p.company.toLowerCase())) {
+        if (new RegExp(`\\b${ticker}\\b`, "i").test(haystack)) {
           matchFound = true;
         }
       } else {
@@ -33,7 +33,7 @@ export function applyPortfolioRelevance(items: NewsItem[], portfolio: Array<{ ti
 
       if (matchFound) {
         isDirect = true;
-        matchedTickers.add(p.ticker);
+        matchedTickers.add(ticker);
       }
     }
 

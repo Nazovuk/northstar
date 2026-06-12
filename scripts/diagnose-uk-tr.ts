@@ -5,7 +5,7 @@ import { filterAndScore } from '../lib/filtering/score.js';
 async function run() {
   const settings = {
     portfolioEnabled: true,
-    portfolio: [],
+    watchlist: [],
     categories: ["Macro", "Markets", "Politics"],
     regions: ["UK", "Türkiye", "Dünya"],
     density: "Detailed"

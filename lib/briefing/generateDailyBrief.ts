@@ -38,7 +38,7 @@ function mockStatus(itemCount: number, fallback = false): SourceStatus {
 
 function applySettings(items: NewsItem[], settings: UserSettings): NewsItem[] {
   return items.filter((item) => {
-    const isPortfolio = item.relatedTickers?.some((ticker) => settings.portfolio.some(p => p.ticker === ticker));
+    const isPortfolio = item.relatedTickers?.some((ticker) => (settings.watchlist || []).includes(ticker));
     if (isPortfolio) return true;
     
     const validCategory = settings.sectors.includes(item.category) || settings.themes.includes(item.category) || ["Macro", "Markets", "Politics"].includes(item.category);
@@ -66,7 +66,7 @@ export async function generateDailyBrief(options?: { mode?: DataMode; settings?:
   }
 
   const rawCount = rawItems.length;
-  const portfolioApplied = applyPortfolioRelevance(rawItems, settings.portfolio);
+  const portfolioApplied = applyPortfolioRelevance(rawItems, settings.watchlist || []);
   const settingsApplied = applySettings(portfolioApplied, settings);
   const deduplicated = deduplicateNews(settingsApplied);
   const scored = filterAndScore(settingsApplied);
@@ -76,7 +76,7 @@ export async function generateDailyBrief(options?: { mode?: DataMode; settings?:
   const portfolioSignals = settings.portfolioEnabled ? generatePortfolioSignals(kept, settings, mode === "mock" ? mockBrief.portfolioSignals : []) : [];
   
   if (process.env.NODE_ENV === "development") {
-    console.log("[Northstar Debug] Portfolio Received:", settings.portfolio.map(p => p.ticker));
+    console.log("[Northstar Debug] Watchlist Received:", settings.watchlist);
     console.log("[Northstar Debug] Matched Tickers:", Array.from(new Set(kept.flatMap(i => i.relatedTickers ?? []))));
     console.log("[Northstar Debug] Portfolio Signal Count:", portfolioSignals.length);
   }

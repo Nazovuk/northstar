@@ -16,13 +16,14 @@ const news: NewsItem[] = [
 ];
 
 export const defaultSettings: UserSettings = {
-  portfolio: [
-    { ticker: "AMD", company: "Advanced Micro Devices", sector: "Semiconductors" },
-    { ticker: "NBIS", company: "Nebius", sector: "Technology" },
-    { ticker: "DELL", company: "Dell Technologies", sector: "Technology" },
-    { ticker: "RR", company: "Rolls-Royce", sector: "Defence" },
-    { ticker: "UNH", company: "UnitedHealth Group", sector: "Healthcare" },
-    { ticker: "ONDS", company: "Ondas Holdings", sector: "Technology" }
+  watchlist: [
+    "AMD",
+    "NBIS",
+    "DELL",
+    "RR",
+    "UNH",
+    "ONDS",
+    "TEM"
   ],
   regions: ["North America", "Europe"],
   countries: ["UK", "Türkiye", "USA", "China"],

@@ -81,7 +81,8 @@ export interface EconomicEvent {
 }
 
 export interface UserSettings {
-  portfolio: Array<{ ticker: string; company: string; sector: string }>;
+  watchlist: string[];
+  portfolio?: any; // Legacy field for migration
   regions: string[];
   countries: string[];
   sectors: string[];

@@ -1,5 +1,6 @@
 import type { Language, NewsItem, SourceStatus, UserSettings } from "@/types";
 import { fetchRssFeed } from "./rssClient";
+import { WatchlistRegistry } from "@/types/watchlist";
 
 interface GoogleFeed {
   id: string;
@@ -9,6 +10,7 @@ interface GoogleFeed {
   category: string;
   language: Language;
   targetTicker?: string;
+  isPortfolioInternal?: boolean;
 }
 
 function googleUrl(query: string, language: Language): string {
@@ -24,17 +26,20 @@ function feeds(settings: UserSettings): GoogleFeed[] {
     { id: "google-markets", label: "Google News · Piyasalar", query: "global markets stocks bonds oil when:1d", region: "Dünya", category: "Markets", language: "en" },
   ];
 
-  if (settings.portfolioEnabled && settings.portfolio && settings.portfolio.length > 0) {
-    const portfolioFeeds: GoogleFeed[] = settings.portfolio.map((p) => {
-      const query = `"${p.ticker} stock" OR "${p.company} stock" OR "${p.company} Inc" OR "NASDAQ ${p.ticker}" OR "NYSE ${p.ticker}" OR "${p.ticker} earnings" OR "${p.company} earnings" when:7d`;
+  if (settings.portfolioEnabled && settings.watchlist && settings.watchlist.length > 0) {
+    const portfolioFeeds: GoogleFeed[] = settings.watchlist.map((ticker) => {
+      const reg = WatchlistRegistry.find(w => w.ticker === ticker);
+      const company = reg ? reg.companyName : ticker;
+      const query = `"${ticker} stock" OR "${company} stock" OR "${company} Inc" OR "NASDAQ ${ticker}" OR "NYSE ${ticker}" OR "${ticker} earnings" OR "${company} earnings" when:7d`;
       return {
-        id: `google-portfolio-${p.ticker}`,
-        label: `Google News · ${p.ticker}`,
+        id: `google-portfolio-${ticker}`,
+        label: `Google News · ${ticker}`,
         query,
         region: "USA" as NewsItem["region"],
         category: "Markets",
         language: "en" as Language,
-        targetTicker: p.ticker
+        targetTicker: ticker,
+        isPortfolioInternal: true
       };
     });
     return [...baseFeeds, ...portfolioFeeds];
@@ -63,14 +68,14 @@ function cleanText(text: string): string {
 function normalizeItem(feed: GoogleFeed, raw: Awaited<ReturnType<typeof fetchRssFeed>>[number], index: number, settings: UserSettings): NewsItem {
   const title = cleanText(normalizeTitle(raw.title));
   
-  let relatedTickers = settings.portfolio.map(p => p.ticker).filter((ticker) => new RegExp(`\\b${ticker}\\b`, "i").test(title));
+  let relatedTickers = (settings.watchlist || []).filter((ticker) => new RegExp(`\\b${ticker}\\b`, "i").test(title));
   
   if (feed.targetTicker && !relatedTickers.includes(feed.targetTicker)) {
     relatedTickers.push(feed.targetTicker);
   }
 
   const direct = relatedTickers.length > 0;
-  const portfolioFeedNoise = feed.id.startsWith("google-portfolio") && !direct;
+  const portfolioFeedNoise = feed.isPortfolioInternal && !direct;
   return {
     id: `${feed.id}-${raw.id || index}`,
     title,
@@ -101,15 +106,21 @@ export async function fetchGoogleNews(settings: UserSettings): Promise<{ items: 
     try {
       const raw = await fetchRssFeed(googleUrl(feed.query, feed.language));
       return {
+        isPortfolioInternal: feed.isPortfolioInternal,
         items: raw.map((item, index) => normalizeItem(feed, item, index, settings)),
         status: { id: feed.id, name: feed.label, enabled: true, type: "RSS", status: "success", lastFetchTime, itemCount: raw.length } satisfies SourceStatus,
       };
     } catch (error) {
       return {
+        isPortfolioInternal: feed.isPortfolioInternal,
         items: [],
         status: { id: feed.id, name: feed.label, enabled: true, type: "RSS", status: "unavailable", lastFetchTime, itemCount: 0, error: error instanceof Error ? error.message : "RSS unavailable" } satisfies SourceStatus,
       };
     }
   }));
-  return { items: results.flatMap((result) => result.items), statuses: results.map((result) => result.status) };
+  
+  return { 
+    items: results.flatMap((result) => result.items), 
+    statuses: results.filter(r => !r.isPortfolioInternal).map((result) => result.status) 
+  };
 }
