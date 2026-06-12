@@ -38,236 +38,183 @@ export function generateSummary(items: NewsItem[], max = 7): Array<{ whatHappene
   }));
 }
 
+const companyDictionary: Record<string, { names: string[], aliases: string[] }> = {
+  "AAPL": { names: ["apple", "apple inc"], aliases: ["mac", "iphone maker"] },
+  "NVDA": { names: ["nvidia"], aliases: ["nvidia corp"] },
+  "AMD": { names: ["advanced micro devices"], aliases: [] },
+  "DELL": { names: ["dell technologies", "dell"], aliases: [] },
+  "CELH": { names: ["celsius", "celsius holdings"], aliases: [] },
+  "UNH": { names: ["unitedhealth group", "unitedhealth"], aliases: ["unh"] },
+  "RR": { names: ["rolls-royce", "rolls royce"], aliases: ["rolls-royce holdings"] },
+  "TSLA": { names: ["tesla", "tesla inc"], aliases: [] },
+  "AMZN": { names: ["amazon", "amazon.com"], aliases: ["aws"] },
+  "MSFT": { names: ["microsoft"], aliases: ["windows maker"] },
+  "META": { names: ["meta platforms", "meta"], aliases: ["facebook", "zuckerberg"] },
+  "GOOGL": { names: ["alphabet", "google"], aliases: [] },
+};
+
 export function generatePortfolioSignals(items: NewsItem[], settings: UserSettings, fallback: PortfolioSignal[]): PortfolioSignal[] {
-  return (settings.watchlist || []).map((ticker) => {
-    const candidates = items.filter((item) => item.relatedTickers?.includes(ticker) && item.portfolioRelevance !== "Noise")
-      .sort((a, b) => {
-        const aLive = a.origin === "live" ? 1 : 0;
-        const bLive = b.origin === "live" ? 1 : 0;
-        if (aLive !== bLive) return bLive - aLive;
+  const signals: PortfolioSignal[] = [];
 
-        const aRel = a.portfolioRelevance === "Direct" ? 3 : a.portfolioRelevance === "Sector" ? 2 : 1;
-        const bRel = b.portfolioRelevance === "Direct" ? 3 : b.portfolioRelevance === "Sector" ? 2 : 1;
-        if (aRel !== bRel) return bRel - aRel;
+  for (const ticker of (settings.watchlist || [])) {
+    const companyInfo = companyDictionary[ticker] || { names: [], aliases: [] };
+    const candidates = items.filter((item) => item.relatedTickers?.includes(ticker) || item.portfolioRelevance !== "Noise");
 
-        return (b.finalScore ?? 0) - (a.finalScore ?? 0);
-      });
-    const item = candidates[0];
-    if (!item) return null;
+    let bestCandidate: { item: NewsItem; signal: PortfolioSignal; priority: number } | null = null;
 
-    const t = item.title.toLowerCase();
+    for (const item of candidates) {
+      const t = item.title.toLowerCase();
+      const s = (item.summary || "").toLowerCase();
 
-    // SECTION 2, 4, 5, 6, 7 - Catalyst & Sentiment Score Pipeline
-    let catalystType: CatalystType = "Other";
-    let baseScore = 0;
-    let reasons: string[] = [];
+      // PHASE 2: Catalyst Engine
+      let catalystType: CatalystType = "Other";
+      let catalystBonus = 0;
+      let catalystStrength: import("@/types").SignalStrength = "Noise";
 
-    // Base Catalysts
-    if (/bankruptcy/i.test(t)) { catalystType = "Other"; baseScore = -10; reasons.push("Bankruptcy risk"); }
-    else if (/sec investigation|probe/i.test(t)) { catalystType = "Regulatory"; baseScore = -9; reasons.push("SEC investigation"); }
-    else if (/raises guidance|guidance raise|outlook raised/i.test(t)) { catalystType = "Guidance Raise"; baseScore = 8; reasons.push("Guidance raise"); }
-    else if (/cuts guidance|lowers guidance|outlook cut|guidance cut/i.test(t)) { catalystType = "Guidance Cut"; baseScore = -8; reasons.push("Guidance cut"); }
-    else if (/earnings beat|beats estimates/i.test(t)) { catalystType = "Earnings"; baseScore = 8; reasons.push("Earnings beat"); }
-    else if (/earnings miss|misses estimates/i.test(t)) { catalystType = "Earnings"; baseScore = -8; reasons.push("Earnings miss"); }
-    else if (/record revenue/i.test(t)) { catalystType = "Earnings"; baseScore = 7; reasons.push("Record revenue"); }
-    else if (/analyst upgrade|upgrades to|outperform|buy rating|initiates.*outperform/i.test(t)) { catalystType = "Analyst Upgrade"; baseScore = 7; reasons.push("Analyst upgrade/outperform"); }
-    else if (/analyst downgrade|downgrades to|underperform|price target cut/i.test(t)) { catalystType = "Analyst Downgrade"; baseScore = -7; reasons.push("Analyst downgrade/price target cut"); }
-    else if (/maintains buy/i.test(t)) { catalystType = "Analyst Upgrade"; baseScore = 4; reasons.push("Maintains buy"); }
-    else if (/contract win|secures contract|awarded/i.test(t)) { catalystType = "Contract Win"; baseScore = 8; reasons.push("Contract win"); }
-    else if (/contract loss|loses contract/i.test(t)) { catalystType = "Contract Loss"; baseScore = -8; reasons.push("Contract loss"); }
-    else if (/regulatory approval|fda approval/i.test(t)) { catalystType = "Regulatory"; baseScore = 8; reasons.push("Regulatory approval"); }
-    else if (/regulatory risk|blocked/i.test(t)) { catalystType = "Regulatory"; baseScore = -8; reasons.push("Regulatory risk"); }
-    else if (/lawsuit|sued/i.test(t)) { catalystType = "Legal"; baseScore = -7; reasons.push("Lawsuit"); }
-    else if (/insider buy|director buys/i.test(t)) { catalystType = "Insider Buy"; baseScore = 6; reasons.push("Insider buy"); }
-    else if (/insider sell|sell.*shares|dump.*shares|sales by/i.test(t) && /ceo|cfo|director|founder|executive|silver lake|egon durban|insider/i.test(t)) { 
-        catalystType = "Insider Sell"; baseScore = -5; reasons.push("Insider sell"); 
-        if (/large|million|billion|\$4\.\d+m/i.test(t)) { baseScore -= 2; reasons.push("Large insider sell"); }
-        if (/ceo|cfo/i.test(t)) { baseScore -= 2; reasons.push("CEO/CFO sell"); }
-    }
-    else if (/major partnership/i.test(t)) { catalystType = "Partnership"; baseScore = 6; reasons.push("Major partnership"); }
-    else if (/major investment/i.test(t)) { catalystType = "Other"; baseScore = 6; reasons.push("Major investment"); }
-    else if (/product launch|launches/i.test(t)) { catalystType = "Product Launch"; baseScore = 5; reasons.push("Product launch"); }
-    else if (/acquisition|acquires|merger/i.test(t)) { catalystType = "Acquisition"; baseScore = 4; reasons.push("Acquisition"); }
-    else if (/divestiture|spins off/i.test(t)) { catalystType = "Divestiture"; baseScore = 0; reasons.push("Divestiture"); }
-    else if (/restructuring|layoffs/i.test(t)) { catalystType = "Other"; baseScore = -3; reasons.push("Restructuring"); }
-    else if (/(inflation|interest rates|cpi) (drops|cools|falls)/i.test(t)) { catalystType = "Macro"; baseScore = 4; reasons.push("Macro positive"); }
-    else if (/(inflation|interest rates|cpi) (rises|hotter|jumps)/i.test(t)) { catalystType = "Macro"; baseScore = -4; reasons.push("Macro negative"); }
-    
-    // Earnings edge cases
-    if (catalystType === "Earnings" || /earnings/i.test(t)) {
-      if (!reasons.some(r => r.includes("beat") || r.includes("miss"))) {
-        if (/revenue up|growth/i.test(t)) {
-          if (/guidance cut/i.test(t)) { catalystType = "Guidance Cut"; baseScore = -2; reasons.push("Revenue up but guidance cut"); }
-          else { baseScore = 3; reasons.push("Earnings revenue growth"); }
-        } else if (/revenue down|miss/i.test(t)) {
-          if (/guidance raise/i.test(t)) { catalystType = "Guidance Raise"; baseScore = 2; reasons.push("Revenue down but guidance raised"); }
-          else { baseScore = -3; reasons.push("Earnings revenue decline"); }
-        }
+      if (/analyst upgrade|upgrades to|outperform|buy rating|initiates/i.test(t) && /outperform|upgrade|buy/i.test(t)) { catalystType = "Analyst Upgrade"; catalystBonus = 20; catalystStrength = "Strong"; }
+      else if (/analyst downgrade|downgrades to|underperform|sell rating/i.test(t)) { catalystType = "Analyst Downgrade"; catalystBonus = 20; catalystStrength = "Strong"; }
+      else if (/earnings beat|beats estimates|tops estimates/i.test(t)) { catalystType = "Earnings Beat"; catalystBonus = 20; catalystStrength = "Strong"; }
+      else if (/earnings miss|misses estimates|falls short/i.test(t)) { catalystType = "Earnings Miss"; catalystBonus = 20; catalystStrength = "Strong"; }
+      else if (/raises guidance|guidance raise|outlook raised/i.test(t)) { catalystType = "Guidance Raise"; catalystBonus = 20; catalystStrength = "Major"; }
+      else if (/cuts guidance|lowers guidance|outlook cut/i.test(t)) { catalystType = "Guidance Cut"; catalystBonus = 20; catalystStrength = "Major"; }
+      else if (/(?:sell|disposed|sold|sale|reduces|liquidates|offloaded)[\s\w\$\.\,]{0,40}(?:shares|stake|position|holding|stock|in)/i.test(t) || /(?:executive|director|ceo|cfo|insider|founder)[\s\w]{0,10}sale/i.test(t)) { catalystType = "Insider Sell"; catalystBonus = 20; catalystStrength = "Moderate"; }
+      else if (/(?:buy|purchased|bought|acquires|adds)[\s\w\$\.\,]{0,40}(?:shares|stake|position|holding|stock|in)/i.test(t) || /(?:executive|director|ceo|cfo|insider|founder)[\s\w]{0,10}buy/i.test(t)) { catalystType = "Insider Buy"; catalystBonus = 20; catalystStrength = "Moderate"; }
+      else if (/contract win|secures contract|awarded/i.test(t)) { catalystType = "Contract Win"; catalystBonus = 20; catalystStrength = "Strong"; }
+      else if (/contract loss|loses contract/i.test(t)) { catalystType = "Contract Loss"; catalystBonus = 20; catalystStrength = "Strong"; }
+      else if (/partnership|teams up|joins forces/i.test(t)) { catalystType = "Partnership"; catalystBonus = 10; catalystStrength = "Moderate"; }
+      else if (/acquisition|acquires|buyout|merger/i.test(t)) { catalystType = "Acquisition"; catalystBonus = 20; catalystStrength = "Major"; }
+      else if (/divestiture|spins off|sells unit/i.test(t)) { catalystType = "Divestiture"; catalystBonus = 10; catalystStrength = "Moderate"; }
+      else if (/regulatory approval|fda approval|cleared by/i.test(t)) { catalystType = "Regulatory Approval"; catalystBonus = 20; catalystStrength = "Major"; }
+      else if (/regulatory risk|faces probe|doj probe/i.test(t)) { catalystType = "Regulatory Risk"; catalystBonus = 20; catalystStrength = "Strong"; }
+      else if (/sec investigation|sec probe|investigated by sec/i.test(t)) { catalystType = "SEC Investigation"; catalystBonus = 20; catalystStrength = "Major"; }
+      else if (/lawsuit|sued|litigation/i.test(t)) { catalystType = "Lawsuit"; catalystBonus = 10; catalystStrength = "Moderate"; }
+      else if (/ai infrastructure|ai accelerator|ai server/i.test(t)) { catalystType = "AI Infrastructure"; catalystBonus = 20; catalystStrength = "Strong"; }
+      else if (/product launch|unveils|announces new/i.test(t)) { catalystType = "Product Launch"; catalystBonus = 10; catalystStrength = "Moderate"; }
+      else if (/management change|ceo steps down|cfo resigns/i.test(t)) { catalystType = "Management Change"; catalystBonus = 20; catalystStrength = "Strong"; }
+      else if (/capital raise|equity offering|raises capital/i.test(t)) { catalystType = "Capital Raise"; catalystBonus = 20; catalystStrength = "Strong"; }
+      else if (/share buyback|stock repurchase/i.test(t)) { catalystType = "Share Buyback"; catalystBonus = 20; catalystStrength = "Strong"; }
+      else if (/dividend change|cuts dividend|raises dividend/i.test(t)) { catalystType = "Dividend Change"; catalystBonus = 20; catalystStrength = "Strong"; }
+      else if (/debt issue|issues bonds/i.test(t)) { catalystType = "Debt Issue"; catalystBonus = 10; catalystStrength = "Moderate"; }
+      else if (/bankruptcy risk|chapter 11|insolvency/i.test(t)) { catalystType = "Bankruptcy Risk"; catalystBonus = 20; catalystStrength = "Major"; }
+      else if (/(?:inflation|rates|fed|macro)/i.test(t)) { catalystType = "Macro"; catalystBonus = 10; catalystStrength = "Weak"; }
+      else if (/(?:earnings|revenue|q[1-4]|eps)/i.test(t)) { catalystType = "Earnings Report"; catalystBonus = 10; catalystStrength = "Moderate"; }
+      else { catalystBonus = 0; catalystStrength = "Noise"; catalystType = "Other"; }
+
+      // PHASE 1: Relevance Engine
+      let relScore = 0;
+      const exactTickerRegex = new RegExp(`\\b${ticker}\\b`, 'i');
+      const exchangeFormatRegex = new RegExp(`\\b(?:NYSE|NASDAQ|LON):${ticker}\\b`, 'i');
+
+      if (exchangeFormatRegex.test(t)) relScore += 45;
+      else if (exactTickerRegex.test(t)) relScore += 40;
+
+      for (const name of companyInfo.names) if (t.includes(name)) { relScore += 40; break; }
+      for (const alias of companyInfo.aliases) if (t.includes(alias)) { relScore += 40; break; }
+
+      if (exactTickerRegex.test(s)) relScore += 20;
+      for (const name of companyInfo.names) if (s.includes(name)) { relScore += 20; break; }
+      for (const alias of companyInfo.aliases) if (s.includes(alias)) { relScore += 20; break; }
+
+      relScore += catalystBonus;
+      if (relScore < 60) continue; // REJECT
+
+      // PHASE 3: Noise Filter
+      let noiseScore = 0;
+      if (/attends conference|headed to|mentioned in|pre-market watchlist|market roundup|opinion:|price target/i.test(t)) noiseScore += 60;
+      if (/moves? -?\d+(\.\d+)?%/.test(t) || /daily move/i.test(t)) noiseScore += 60;
+
+      if (noiseScore > 70) continue; // REJECT
+
+      // PHASE 4 & Sentiment Engine
+      let sentiment: string = "Neutral";
+      let sentimentScore = 5;
+      const bullishCatalysts = ["Guidance Raise", "Analyst Upgrade", "Contract Win", "Insider Buy", "Earnings Beat", "Partnership", "AI Infrastructure", "Share Buyback", "Regulatory Approval", "Product Launch"];
+      const bearishCatalysts = ["Guidance Cut", "Analyst Downgrade", "Contract Loss", "Insider Sell", "Earnings Miss", "Regulatory Risk", "SEC Investigation", "Lawsuit", "Bankruptcy Risk", "Dividend Change", "Capital Raise", "Management Change"];
+
+      if (bullishCatalysts.includes(catalystType)) { sentiment = "Bullish"; sentimentScore = 9; }
+      else if (bearishCatalysts.includes(catalystType)) { sentiment = "Bearish"; sentimentScore = 1; }
+      
+      if (catalystType === "Insider Sell") { sentiment = "Moderately Bearish"; sentimentScore = 3; }
+      if (catalystType === "Analyst Upgrade") { sentiment = "Bullish"; sentimentScore = 8; }
+      
+      const sc = item.sourceCount ?? 1;
+      const rel = item.sourceReliabilityScore ?? 8;
+      let sourceStrength = "Weak";
+      if (sc >= 5 || rel >= 9) sourceStrength = "Very Strong";
+      else if (sc >= 3 || rel >= 8) sourceStrength = "Strong";
+      else if (sc >= 2 || rel >= 7) sourceStrength = "Moderate";
+
+      // PHASE 5: Priority Engine Rewrite
+      let priorityScore = 0;
+      if (catalystStrength === "Major") priorityScore = 80;
+      else if (catalystStrength === "Strong") priorityScore = 65;
+      else if (catalystStrength === "Moderate") priorityScore = 45;
+      else if (catalystStrength === "Weak") priorityScore = 25;
+      else priorityScore = 10;
+
+      const mag = Math.abs(sentimentScore - 5);
+      priorityScore += (mag * 3);
+      priorityScore = Math.max(0, Math.min(100, priorityScore));
+
+      const confidenceScore = Math.round((rel * 5) + (sc * 3) + 20);
+      let confidenceBadge: ConfidenceBadge = "Medium Confidence";
+      if (confidenceScore >= 80) confidenceBadge = "Very High Confidence";
+      else if (confidenceScore >= 60) confidenceBadge = "High Confidence";
+      else if (confidenceScore <= 40) confidenceBadge = "Low Confidence";
+
+      let legacyImpact: Impact = "Neutral";
+      if (sentiment === "Bullish") legacyImpact = "High Conviction";
+      else if (sentiment === "Bearish") legacyImpact = "High Risk";
+      else if (sentiment === "Moderately Bullish") legacyImpact = "Bullish";
+      else if (sentiment === "Moderately Bearish") legacyImpact = "Bearish";
+
+      const signal: PortfolioSignal = {
+        ticker,
+        headline: item.title,
+        impact: legacyImpact,
+        explanation: `${item.portfolioRelevance} etki: ${item.whyShown ?? whyItMatters(item)}.`,
+        source: item.source,
+        url: item.url || item.sourceUrl,
+        relevanceType: item.portfolioRelevance,
+        sourceCount: sc,
+        convictionScore: confidenceScore,
+        priorityScore,
+        sourceStrength,
+        relevanceScore: relScore,
+        noiseScore,
+        signalStrength: catalystStrength,
+        diagnostics: {
+          relevanceScore: relScore,
+          noiseScore,
+          priority: priorityScore,
+          confidence: confidenceScore,
+          impact: 5,
+          sentimentScore,
+          freshness: 8,
+          reliability: rel,
+          catalystType,
+          signalStrength: catalystStrength,
+          reason: "Passed V2.2 Checks",
+          sourceStrength
+        },
+        confidenceScore,
+        confidenceBadge,
+        sentiment,
+        catalystType,
+        impactScore: 5,
+        freshnessScore: 8,
+        sentimentMagnitude: mag
+      };
+
+      if (!bestCandidate || priorityScore > bestCandidate.priority) {
+        bestCandidate = { item, signal, priority: priorityScore };
       }
     }
 
-    // Contextual Modifiers
-    let modifierScore = 0;
-    if (/record/i.test(t)) { modifierScore += 2; reasons.push("record"); }
-    if (/accelerating/i.test(t)) { modifierScore += 2; reasons.push("accelerating"); }
-    if (/expansion/i.test(t)) { modifierScore += 1; reasons.push("expansion"); }
-    if (/raised target/i.test(t)) { modifierScore += 2; reasons.push("raised target"); }
-    if (/outperform/i.test(t) && !reasons.includes("Analyst upgrade/outperform")) { modifierScore += 2; reasons.push("outperform"); }
-    if (/buy rating/i.test(t) && !reasons.includes("Analyst upgrade/outperform")) { modifierScore += 2; reasons.push("buy rating"); }
-    if (/strategic investment/i.test(t)) { modifierScore += 2; reasons.push("strategic investment"); }
-    if (/major contract/i.test(t) && !reasons.includes("Contract win")) { modifierScore += 2; reasons.push("major contract"); }
-    if (/demand surge/i.test(t)) { modifierScore += 3; reasons.push("demand surge"); }
-    if (/beats estimates/i.test(t) && !reasons.includes("Earnings beat")) { modifierScore += 3; reasons.push("beats estimates"); }
+    if (bestCandidate) signals.push(bestCandidate.signal);
+  }
 
-    if (/warning/i.test(t)) { modifierScore -= 2; reasons.push("warning"); }
-    if (/weak demand/i.test(t)) { modifierScore -= 3; reasons.push("weak demand"); }
-    if (/margin pressure/i.test(t)) { modifierScore -= 2; reasons.push("margin pressure"); }
-    if (/investigation/i.test(t) && !reasons.includes("SEC investigation")) { modifierScore -= 2; reasons.push("investigation"); }
-    if (/downgrade/i.test(t) && !reasons.includes("Analyst downgrade/price target cut")) { modifierScore -= 2; reasons.push("downgrade"); }
-    if (/price target cut/i.test(t) && !reasons.includes("Analyst downgrade/price target cut")) { modifierScore -= 2; reasons.push("price target cut"); }
-    if (/insider selling/i.test(t) && !reasons.includes("Insider sell")) { modifierScore -= 2; reasons.push("insider selling"); }
-    if (/guidance cut/i.test(t) && !reasons.includes("Guidance cut")) { modifierScore -= 3; reasons.push("guidance cut"); }
-    if (/misses estimates/i.test(t) && !reasons.includes("Earnings miss")) { modifierScore -= 3; reasons.push("misses estimates"); }
-    if (/demand slowdown/i.test(t)) { modifierScore -= 3; reasons.push("demand slowdown"); }
-
-    // AI Infrastructure
-    const aiTickers = ["AMD", "NVDA", "DELL", "NBIS", "VRT", "SMCI", "TEM", "ONDS"];
-    if (aiTickers.includes(ticker)) {
-      if (/ai investment|ai infrastructure|ai contract|gpu demand|hyperscaler expansion|data center expansion/i.test(t)) {
-        catalystType = "AI Infrastructure";
-        modifierScore += 4;
-        reasons.push("AI thematic positive");
-      } else if (/ai demand slowdown|gpu inventory build|hyperscaler capex reduction|ai project cancellation/i.test(t)) {
-        catalystType = "AI Infrastructure";
-        modifierScore -= 4;
-        reasons.push("AI thematic negative");
-      }
-    }
-
-    // Price movement rule check
-    const priceMoveMatch = t.match(/(stock|shares)\s+(moves|jumps|drops|gains|falls|plunges|surges)?\s*([+-]?\d+(\.\d+)?)%/i);
-    if (priceMoveMatch && baseScore === 0) {
-       catalystType = "Other";
-       baseScore = 0;
-       modifierScore = 0;
-       reasons.push("Price movement only");
-    } else if (/below moving averages/i.test(t)) {
-       if (baseScore === 0) catalystType = "Other";
-       modifierScore -= 3;
-       reasons.push("below moving averages");
-    }
-
-    let finalSentimentScore = baseScore + modifierScore;
-    finalSentimentScore = Math.max(-10, Math.min(10, finalSentimentScore));
-    
-    if (reasons.length === 0) reasons.push("General context");
-
-    // Map Sentiment Score to Category
-    let sentiment: Sentiment = "Neutral";
-    if (finalSentimentScore >= 7) sentiment = "Bullish";
-    else if (finalSentimentScore >= 3) sentiment = "Moderately Bullish";
-    else if (finalSentimentScore <= -7) sentiment = "Bearish";
-    else if (finalSentimentScore <= -3) sentiment = "Moderately Bearish";
-
-    // Impact
-    const impactVal = item.relevanceScore ?? 70;
-
-    // Freshness (0-100)
-    let freshnessVal = 60;
-    if (item.publishedAt && item.publishedAt.includes("T")) {
-       const hours = (Date.now() - new Date(item.publishedAt).getTime()) / (1000 * 60 * 60);
-       if (hours <= 1) freshnessVal = 100;
-       else if (hours <= 4) freshnessVal = 85;
-       else if (hours <= 12) freshnessVal = 60;
-       else freshnessVal = 40;
-    }
-
-    // Source Strength (0-100)
-    const sourceCount = item.sourceCount ?? 1;
-    const sourceCountScore = sourceCount >= 5 ? 100 : sourceCount >= 3 ? 75 : sourceCount >= 2 ? 50 : 25;
-    const relScore = (item.sourceReliabilityScore ?? 8) * 10;
-    const verifScore = item.origin === "live" ? 100 : 50;
-    const sourceStrengthValue = Math.round((sourceCountScore * 0.5) + (relScore * 0.3) + (verifScore * 0.2));
-    
-    let sourceStrengthLabel: any = "Weak";
-    if (sourceStrengthValue >= 80) sourceStrengthLabel = "Very Strong";
-    else if (sourceStrengthValue >= 60) sourceStrengthLabel = "Strong";
-    else if (sourceStrengthValue >= 40) sourceStrengthLabel = "Moderate";
-
-    // Confidence
-    const confidenceScore = Math.round((relScore * 0.4) + (sourceCountScore * 0.3) + (freshnessVal * 0.3));
-    let confidenceBadge: ConfidenceBadge = "Medium Confidence";
-    if (confidenceScore >= 80) confidenceBadge = "Very High Confidence";
-    else if (confidenceScore >= 60) confidenceBadge = "High Confidence";
-    else if (confidenceScore <= 40) confidenceBadge = "Low Confidence";
-
-    // Priority
-    const sentimentMagnitude = Math.abs(finalSentimentScore) * 10; // 0-100
-    const priorityScore = Math.round((impactVal * 0.35) + (freshnessVal * 0.25) + (sentimentMagnitude * 0.20) + (sourceStrengthValue * 0.10) + (confidenceScore * 0.10));
-
-    // Legacy Support Variables
-    let legacyImpact: Impact = "Neutral";
-    if (sentiment === "Bullish") legacyImpact = "High Conviction";
-    else if (sentiment === "Bearish") legacyImpact = "High Risk";
-    else if (sentiment === "Moderately Bullish") legacyImpact = "Bullish";
-    else if (sentiment === "Moderately Bearish") legacyImpact = "Bearish";
-
-    console.log(`Ticker: ${ticker}`);
-    console.log(`PriorityScore: ${priorityScore}`);
-    console.log(`Confidence: ${confidenceScore} (${confidenceBadge})`);
-    console.log(`Impact: ${impactVal}`);
-    console.log(`Sentiment: ${finalSentimentScore} (${sentiment})`);
-    console.log(`Freshness: ${freshnessVal}`);
-    console.log(`SourceStrength: ${sourceStrengthValue} (${sourceStrengthLabel})`);
-    console.log(`Reliability: ${relScore}`);
-    console.log(`Catalyst: ${catalystType}`);
-    console.log(`--------------------------------------------------`);
-
-    const diagnostics = {
-      impact: impactVal,
-      sentimentScore: finalSentimentScore,
-      freshness: freshnessVal,
-      reliability: relScore,
-      priority: priorityScore,
-      confidence: confidenceScore,
-      catalystType,
-      reason: reasons.join(", "),
-      sourceStrength: sourceStrengthValue
-    };
-
-    return { 
-      ticker: ticker, 
-      headline: item.title, 
-      impact: legacyImpact, 
-      relevanceScore: item.relevanceScore, 
-      explanation: `${item.portfolioRelevance} etki: ${item.whyShown ?? whyItMatters(item)}.`, 
-      source: item.source, 
-      url: item.url || item.sourceUrl, 
-      relevanceType: item.portfolioRelevance, 
-      sourceCount: item.sourceCount,
-      convictionScore: confidenceScore,
-      priorityScore,
-      sourceStrength: sourceStrengthLabel,
-      sourceStrengthValue,
-      diagnostics,
-      confidenceScore,
-      confidenceBadge,
-      sentiment,
-      catalystType,
-      impactScore: impactVal,
-      freshnessScore: freshnessVal,
-      sentimentMagnitude
-    } as PortfolioSignal;
-  }).filter((signal): signal is PortfolioSignal => signal !== null)
-  .sort((a, b) => {
-    if (a.priorityScore !== b.priorityScore) return b.priorityScore - a.priorityScore;
-    if ((a.impactScore ?? 0) !== (b.impactScore ?? 0)) return (b.impactScore ?? 0) - (a.impactScore ?? 0);
-    if ((a.freshnessScore ?? 0) !== (b.freshnessScore ?? 0)) return (b.freshnessScore ?? 0) - (a.freshnessScore ?? 0);
-    const aSS = a.sourceStrengthValue ?? 0;
-    const bSS = b.sourceStrengthValue ?? 0;
-    if (aSS !== bSS) return bSS - aSS;
-    return (b.confidenceScore ?? 0) - (a.confidenceScore ?? 0);
-  });
+  return signals.sort((a, b) => b.priorityScore - a.priorityScore);
 }
 
 export function generateVerdict(items: NewsItem[], markets: MarketTicker[]): NorthstarVerdict {

@@ -45,14 +45,13 @@ export interface MarketTicker {
 
 export type ConfidenceBadge = "Very High Confidence" | "High Confidence" | "Medium Confidence" | "Low Confidence";
 export type Sentiment = "Bullish" | "Moderately Bullish" | "Neutral" | "Moderately Bearish" | "Bearish";
-export type CatalystType = "Earnings" | "Guidance Raise" | "Guidance Cut" | "Analyst Upgrade" | "Analyst Downgrade" | "Insider Buy" | "Insider Sell" | "Contract Win" | "Contract Loss" | "Acquisition" | "Divestiture" | "AI Infrastructure" | "Regulatory" | "Legal" | "Product Launch" | "Partnership" | "Macro" | "Other";
-export type SourceStrength = "Weak" | "Moderate" | "Strong" | "Very Strong";
+export type CatalystType = "Analyst Upgrade" | "Analyst Downgrade" | "Earnings Beat" | "Earnings Miss" | "Earnings Report" | "Guidance Raise" | "Guidance Cut" | "Contract Win" | "Contract Loss" | "Partnership" | "Acquisition" | "Divestiture" | "Insider Buy" | "Insider Sell" | "Regulatory Approval" | "Regulatory Risk" | "SEC Investigation" | "Lawsuit" | "AI Infrastructure" | "Product Launch" | "Macro" | "Management Change" | "Capital Raise" | "Share Buyback" | "Dividend Change" | "Debt Issue" | "Bankruptcy Risk" | "Other";
+export type SignalStrength = "Noise" | "Weak" | "Moderate" | "Strong" | "Major";
 
 export interface PortfolioSignal {
   ticker: string;
   headline: string;
   impact: Impact;
-  relevanceScore: number;
   explanation: string;
   source: string;
   url?: string;
@@ -60,18 +59,23 @@ export interface PortfolioSignal {
   sourceCount?: number;
   convictionScore: number;
   priorityScore: number;
-  sourceStrength: SourceStrength;
-  sourceStrengthValue?: number;
+  sourceStrength?: string;
+  relevanceScore: number;
+  noiseScore: number;
+  signalStrength: SignalStrength;
   diagnostics: {
+    relevanceScore: number;
+    noiseScore: number;
+    priority: number;
+    confidence: number;
     impact: number;
     sentimentScore: number;
     freshness: number;
     reliability: number;
-    priority: number;
-    confidence: number;
     catalystType?: CatalystType;
-    sourceStrength?: number;
+    signalStrength: SignalStrength;
     reason?: string;
+    sourceStrength?: string;
   };
   confidenceScore?: number;
   confidenceBadge?: ConfidenceBadge;

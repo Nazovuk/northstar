@@ -1,5 +1,5 @@
 import { ArrowDownRight, ArrowUpRight, Minus } from "lucide-react";
-import type { Impact, Sentiment, ConfidenceBadge as ConfidenceBadgeType, CatalystType } from "@/types";
+import type { Impact, Sentiment, ConfidenceBadge as ConfidenceBadgeType, CatalystType, SignalStrength } from "@/types";
 
 export function Change({ value }: { value: number }) {
   const positive = value > 0;
@@ -42,6 +42,17 @@ export function ConfidenceBadge({ confidence }: { confidence: ConfidenceBadgeTyp
 
 export function CatalystBadge({ catalyst }: { catalyst: CatalystType }) {
   return <span className={`rounded-full px-2 py-1 text-[10px] font-bold uppercase tracking-wide bg-amber-50 text-amber-700 border border-amber-200`}>{catalyst}</span>;
+}
+
+export function SignalStrengthBadge({ strength }: { strength: SignalStrength }) {
+  const styles: Record<SignalStrength, string> = {
+    "Major": "bg-purple-100 text-purple-800 border border-purple-300",
+    "Strong": "bg-indigo-100 text-indigo-800 border border-indigo-300",
+    "Moderate": "bg-sky-100 text-sky-800",
+    "Weak": "bg-slate-100 text-slate-700",
+    "Noise": "bg-gray-100 text-gray-500 line-through"
+  };
+  return <span className={`rounded-full px-2 py-1 text-[10px] font-bold uppercase tracking-wide ${styles[strength]}`}>{strength}</span>;
 }
 
 export function SectionHeader({ kicker, title, action }: { kicker: string; title: string; action?: React.ReactNode }) {

@@ -5,7 +5,7 @@ import { BellRing, Clock3, EyeOff, Filter, RefreshCw, ShieldCheck, Sparkles } fr
 import { brief, defaultSettings } from "@/lib/mock-data/data";
 import { filterAndScore } from "@/lib/filtering/score";
 import type { BriefGenerationResult, DailyBrief, NewsItem, UserSettings, IntelligenceState } from "@/types";
-import { Change, ImpactBadge, SentimentBadge, ConfidenceBadge, CatalystBadge, SectionHeader } from "@/components/ui";
+import { Change, ImpactBadge, SentimentBadge, ConfidenceBadge, CatalystBadge, SignalStrengthBadge, SectionHeader } from "@/components/ui";
 
 function StateBadge({ value }: { value: IntelligenceState["value"] }) {
   const colors = {
@@ -313,35 +313,30 @@ export function Dashboard() {
                   <div className="flex flex-wrap gap-1.5 mb-3">
                     {s.confidenceBadge && <ConfidenceBadge confidence={s.confidenceBadge} />}
                     {s.catalystType && s.catalystType !== "Other" && <CatalystBadge catalyst={s.catalystType} />}
+                    {s.signalStrength && <SignalStrengthBadge strength={s.signalStrength} />}
                   </div>
                   <h3 className="text-sm font-bold">{s.headline}</h3>
                   <p className="mt-2 text-xs leading-relaxed text-muted">{s.explanation}</p>
                   
                   {s.diagnostics && (
-                    <div className="mt-4 p-3 bg-paper rounded-lg border border-line text-[10px] text-muted font-mono leading-relaxed">
+                    <div className="mt-4 p-3 bg-paper rounded-lg border border-line text-[10px] text-muted font-mono leading-tight">
                       <div className="grid grid-cols-2 gap-1 mb-2">
-                        <span>Priority: {s.diagnostics.priority ?? "-"}</span>
-                        <span>Confidence: {s.diagnostics.confidence ?? "-"}</span>
-                        <span>Impact: {s.diagnostics.impact ?? "-"}</span>
-                        <span>Sentiment Score: {s.diagnostics.sentimentScore ?? "-"}</span>
-                        <span>Freshness: {s.diagnostics.freshness ?? "-"}</span>
-                        <span>Reliability: {s.diagnostics.reliability ?? "-"}</span>
-                        <span>Source Strength: {s.diagnostics.sourceStrength ?? "-"}</span>
-                        <span>Catalyst: {s.diagnostics.catalystType ?? "-"}</span>
+                        <span>P: {s.diagnostics.priority ?? "-"} | C: {s.diagnostics.confidence ?? "-"}</span>
+                        <span>R: {s.diagnostics.relevanceScore ?? "-"} | N: {s.diagnostics.noiseScore ?? "-"}</span>
                       </div>
-                      <div className="mt-1 text-brand/80">Reason:<br/>{s.diagnostics.reason ?? s.relevanceType ?? "Direct"}</div>
+                      <div className="grid grid-cols-2 gap-1 mb-2">
+                        <span>Cat: {s.diagnostics.catalystType ?? "-"}</span>
+                        <span>Str: {s.diagnostics.signalStrength ?? "-"}</span>
+                      </div>
+                      <div className="text-brand/80">Reason: {s.diagnostics.reason ?? "-"}</div>
                     </div>
                   )}
 
                   <div className="mt-4 flex flex-col gap-2 border-t border-line pt-3">
-                    <div className="grid grid-cols-2 gap-2 text-[10px] font-semibold text-muted mb-1">
-                      <span>Impact: {Math.round((s.impactScore ?? 0) / 10)}/10</span>
-                      <span>Freshness: {Math.round((s.freshnessScore ?? 0) / 10)}/10</span>
+                    <div className="flex items-center justify-between text-[10px] font-semibold text-muted">
+                      <span>Source: {s.sourceStrength} {s.sourceCount && s.sourceCount > 1 ? `(${s.sourceCount})` : ""}</span>
                     </div>
-                    <div className="text-[10px] font-semibold text-muted flex items-center justify-between">
-                      <span>Source Strength: {s.sourceStrength} ({s.sourceCount ?? 1})</span>
-                    </div>
-                    <div className="text-[10px] font-semibold mt-1">
+                    <div className="text-[10px] font-semibold">
                       {s.url ? <a href={s.url} target="_blank" rel="noopener noreferrer" className="text-brand hover:underline">Kaynağı aç ↗</a> : <span className="text-muted opacity-50">Signal via external aggregator</span>}
                     </div>
                   </div>
