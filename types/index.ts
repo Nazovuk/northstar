@@ -1,4 +1,4 @@
-export type Impact = "Positive" | "Negative" | "Neutral";
+export type Impact = "High Conviction" | "Bullish" | "Neutral" | "Bearish" | "High Risk";
 export type Classification = "Must Know" | "Watch" | "Background" | "Ignore";
 export type Language = "tr" | "en";
 export type SourceTier = "official" | "major" | "specialist" | "unknown";

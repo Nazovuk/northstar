@@ -54,24 +54,28 @@ export function generatePortfolioSignals(items: NewsItem[], settings: UserSettin
       });
     const item = candidates[0];
     if (!item) {
-      const mockFallback = fallback.find((signal) => signal.ticker === ticker);
-      if (mockFallback) return mockFallback;
-      return {
-        ticker: ticker,
-        headline: "No recent live source found",
-        impact: "Neutral",
-        relevanceScore: 0,
-        explanation: "Canlı haber taramasında son 7 güne ait doğrudan ilişkili bir haber veya sinyal bulunamadı.",
-        source: "System",
-        relevanceType: "Noise",
-        sourceCount: 0
-      };
+      return null;
     }
     const negative = /down|lower|falls|sells|risk|pressure|cuts|misses|drop/i.test(item.title);
-    const positive = /wins|growth|surge|raises|beats|contract|expands|higher/i.test(item.title);
-    const impact: Impact = negative ? "Negative" : positive || item.category === "AI" || item.category === "Technology" ? "Positive" : "Neutral";
+    const positive = /wins|growth|surge|raises|beats|contract|expands|higher|up|jumps/i.test(item.title);
+    
+    let impact: Impact = "Neutral";
+    if (negative) {
+      if ((item.impactScore ?? 0) >= 8 || (item.sourceCount ?? 1) >= 3 || (item.relevanceScore ?? 0) >= 8) {
+        impact = "High Risk";
+      } else {
+        impact = "Bearish";
+      }
+    } else if (positive || item.category === "AI" || item.category === "Technology") {
+      if ((item.impactScore ?? 0) >= 8 || (item.sourceCount ?? 1) >= 3 || (item.relevanceScore ?? 0) >= 8) {
+        impact = "High Conviction";
+      } else {
+        impact = "Bullish";
+      }
+    }
+    
     return { ticker: ticker, headline: item.title, impact, relevanceScore: item.relevanceScore, explanation: `${item.portfolioRelevance} etki: ${item.whyShown ?? whyItMatters(item)}.`, source: item.source, url: item.url || item.sourceUrl, relevanceType: item.portfolioRelevance, sourceCount: item.sourceCount };
-  }).filter((signal): signal is PortfolioSignal => Boolean(signal));
+  }).filter((signal): signal is PortfolioSignal => signal !== null);
 }
 
 export function generateVerdict(items: NewsItem[], markets: MarketTicker[]): NorthstarVerdict {

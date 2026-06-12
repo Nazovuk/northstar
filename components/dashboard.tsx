@@ -49,6 +49,7 @@ export function Dashboard() {
   const [updated, setUpdated] = useState("06:34");
   const [briefDate, setBriefDate] = useState("");
   const [sourceWarning, setSourceWarning] = useState<string>();
+  const [portfolioFilter, setPortfolioFilter] = useState<"All" | "Signals Only" | "No Signals" | "High Impact">("All");
 
   async function loadBrief(nextSettings: UserSettings, showLoading = true) {
     if (showLoading) setRefreshing(true);
@@ -105,11 +106,25 @@ export function Dashboard() {
   const summaryCount = settings.density === "Minimal" ? 3 : settings.density === "Detailed" ? 7 : 5;
   const regionalLimit = Math.min(settings.maxNewsPerSection, settings.density === "Minimal" ? 3 : 5);
   
-  const activeWatchlist = Array.isArray(settings.watchlist) && settings.watchlist.length > 0 
+  const activeWatchlist = Array.isArray(settings.watchlist) 
     ? settings.watchlist 
     : defaultSettings.watchlist;
     
-  const visiblePortfolio = activeBrief.portfolioSignals.filter((signal) => activeWatchlist.includes(signal.ticker));
+  const portfolioSignals = activeBrief.portfolioSignals.filter((signal) => activeWatchlist.includes(signal.ticker));
+
+  const visiblePortfolio = useMemo(() => {
+    switch (portfolioFilter) {
+      case "Signals Only": return portfolioSignals;
+      case "High Impact": return portfolioSignals.filter(s => s.impact === "High Risk" || s.impact === "High Conviction");
+      case "No Signals": return []; // rendering handled separately
+      case "All":
+      default: return portfolioSignals;
+    }
+  }, [portfolioFilter, portfolioSignals]);
+
+  const activeSignalsCount = portfolioSignals.length;
+  const noSignalsCount = activeWatchlist.length - new Set(portfolioSignals.map(s => s.ticker)).size;
+  const highImpactCount = portfolioSignals.filter(s => s.impact === "High Risk" || s.impact === "High Conviction").length;
   const visibleMarkets = activeBrief.markets.filter((ticker) => settings.cryptoEnabled || ticker.symbol !== "BTC");
   const byRegion = (region: NewsItem["region"]) => sortedNews.filter(n => n.region === region && n.classification !== "Ignore").slice(0, regionalLimit);
 
@@ -242,8 +257,70 @@ export function Dashboard() {
 
     {/* 4. Portfolio Intelligence */}
     {settings.portfolioEnabled && <section>
-      <SectionHeader kicker="02 · Size özel" title="Portföy İstihbaratı" action={<span className="rounded-full bg-accent/50 px-3 py-1 text-[10px] font-bold uppercase tracking-wide">{visiblePortfolio.length} aktif sinyal</span>} />
-      {visiblePortfolio.length ? <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{visiblePortfolio.map(s => <article key={s.ticker} className="card p-5"><div className="flex items-start justify-between"><span className="grid size-10 place-items-center rounded-xl bg-brand font-display font-bold text-accent">{s.ticker}</span><ImpactBadge impact={s.impact} /></div><h3 className="mt-4 text-sm font-bold">{s.headline}</h3><p className="mt-2 text-xs leading-relaxed text-muted">{s.explanation}</p><div className="mt-4 flex flex-col gap-2 border-t border-line pt-3"><div className="flex items-center justify-between text-[10px] font-semibold text-muted"><span>{s.sourceCount && s.sourceCount > 1 ? `${s.sourceCount} kaynak` : s.source}</span><span>{s.relevanceType ?? "Direct"} · {s.relevanceScore}/10</span></div><div className="text-[10px] font-semibold">{s.url ? <a href={s.url} target="_blank" rel="noopener noreferrer" className="text-brand hover:underline">Kaynağı aç ↗</a> : <span className="text-muted opacity-50">Fallback data</span>}</div></div></article>)}</div> : <div className="card p-8 text-center text-xs font-semibold text-muted">No material signal detected</div>}
+      <SectionHeader kicker="02 · Size özel" title="Portföy İstihbaratı" action={<span className="rounded-full bg-accent/50 px-3 py-1 text-[10px] font-bold uppercase tracking-wide">{portfolioSignals.length} aktif sinyal</span>} />
+      
+      {activeWatchlist.length === 0 ? (
+        <div className="card p-8 text-center border-dashed border-2">
+          <p className="text-sm font-semibold text-muted">No assets are currently being tracked.</p>
+          <p className="text-xs font-medium text-muted mt-2">Add a ticker from the Sources page.</p>
+        </div>
+      ) : (
+        <>
+          <div className="flex flex-wrap items-center gap-4 text-[10px] font-bold uppercase tracking-wider text-muted bg-paper p-3 rounded-xl mb-4">
+            <span className="text-brand">Watchlist: {activeWatchlist.length}</span>
+            <span>Active Signals: {activeSignalsCount}</span>
+            <span>No Signals: {noSignalsCount}</span>
+            <span>High Impact: {highImpactCount}</span>
+          </div>
+
+          <div className="flex flex-wrap gap-2 mb-6">
+            {(["All", "Signals Only", "No Signals", "High Impact"] as const).map(f => (
+              <button 
+                key={f} 
+                onClick={() => setPortfolioFilter(f)} 
+                className={`px-4 py-2 rounded-full text-[10px] font-bold uppercase tracking-wider transition-colors ${portfolioFilter === f ? "bg-brand text-white" : "bg-paper text-muted hover:bg-line"}`}
+              >
+                {f}
+              </button>
+            ))}
+          </div>
+
+          {portfolioFilter === "No Signals" ? (
+            <div className="card p-8 text-center">
+              <p className="text-sm font-bold text-muted mb-4">Aşağıdaki varlıklar için aktif sinyal bulunmuyor:</p>
+              <div className="flex justify-center flex-wrap gap-2">
+                {activeWatchlist.filter(t => !portfolioSignals.some(s => s.ticker === t)).map(t => (
+                  <span key={t} className="bg-paper border border-line px-3 py-1.5 rounded-full text-xs font-bold text-muted">{t}</span>
+                ))}
+              </div>
+            </div>
+          ) : visiblePortfolio.length ? (
+            <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
+              {visiblePortfolio.map(s => (
+                <article key={`${s.ticker}-${s.headline}`} className="card p-5">
+                  <div className="flex items-start justify-between">
+                    <span className="grid size-10 place-items-center rounded-xl bg-brand font-display font-bold text-accent">{s.ticker}</span>
+                    <ImpactBadge impact={s.impact} />
+                  </div>
+                  <h3 className="mt-4 text-sm font-bold">{s.headline}</h3>
+                  <p className="mt-2 text-xs leading-relaxed text-muted">{s.explanation}</p>
+                  <div className="mt-4 flex flex-col gap-2 border-t border-line pt-3">
+                    <div className="flex items-center justify-between text-[10px] font-semibold text-muted">
+                      <span>{s.sourceCount && s.sourceCount > 1 ? `${s.sourceCount} kaynak` : s.source}</span>
+                      <span>{s.relevanceType ?? "Direct"} · {s.relevanceScore}/10</span>
+                    </div>
+                    <div className="text-[10px] font-semibold">
+                      {s.url ? <a href={s.url} target="_blank" rel="noopener noreferrer" className="text-brand hover:underline">Kaynağı aç ↗</a> : <span className="text-muted opacity-50">Signal via external aggregator</span>}
+                    </div>
+                  </div>
+                </article>
+              ))}
+            </div>
+          ) : (
+            <div className="card p-8 text-center text-xs font-semibold text-muted">No material signal detected matching this filter</div>
+          )}
+        </>
+      )}
     </section>}
 
     {/* 5. Economic Calendar */}

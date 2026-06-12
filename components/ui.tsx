@@ -9,8 +9,14 @@ export function Change({ value }: { value: number }) {
 }
 
 export function ImpactBadge({ impact }: { impact: Impact }) {
-  const style = impact === "Positive" ? "bg-emerald-50 text-emerald-700" : impact === "Negative" ? "bg-rose-50 text-rose-700" : "bg-stone-100 text-stone-600";
-  return <span className={`rounded-full px-2 py-1 text-[10px] font-bold uppercase tracking-wide ${style}`}>{impact}</span>;
+  const styles: Record<Impact, string> = {
+    "High Conviction": "bg-emerald-100 text-emerald-800 border border-emerald-300",
+    "Bullish": "bg-emerald-50 text-emerald-700",
+    "Neutral": "bg-stone-100 text-stone-600",
+    "Bearish": "bg-rose-50 text-rose-700",
+    "High Risk": "bg-rose-100 text-rose-800 border border-rose-300"
+  };
+  return <span className={`rounded-full px-2 py-1 text-[10px] font-bold uppercase tracking-wide ${styles[impact]}`}>{impact}</span>;
 }
 
 export function SectionHeader({ kicker, title, action }: { kicker: string; title: string; action?: React.ReactNode }) {
