@@ -21,6 +21,7 @@ export function SourcesList({ initialSources }: { initialSources: SourceStatus[]
   const [settings, setSettings] = useState<UserSettings>(defaultSettings);
   const [hydrated, setHydrated] = useState(false);
   const [watchlistQuery, setWatchlistQuery] = useState("");
+  const [watchlistError, setWatchlistError] = useState("");
 
   useEffect(() => {
     const stored = localStorage.getItem("northstar-settings");
@@ -65,13 +66,39 @@ export function SourcesList({ initialSources }: { initialSources: SourceStatus[]
 
   const addWatchlist = (ticker: string) => {
     const arr = Array.isArray(settings.watchlist) ? settings.watchlist : [];
-    setSettings(prev => ({ ...prev, watchlist: [...arr, ticker] }));
+    if (!arr.includes(ticker)) {
+      setSettings(prev => ({ ...prev, watchlist: [...arr, ticker] }));
+    }
     setWatchlistQuery("");
+    setWatchlistError("");
   };
 
   const removeWatchlist = (ticker: string) => {
     const arr = Array.isArray(settings.watchlist) ? settings.watchlist : [];
     setSettings(prev => ({ ...prev, watchlist: arr.filter(t => t !== ticker) }));
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
+    if (e.key === "Enter") {
+      e.preventDefault();
+      if (!watchlistQuery.trim()) return;
+      
+      const q = watchlistQuery.toLowerCase().trim();
+      const exactMatch = WatchlistRegistry.find(w => w.ticker.toLowerCase() === q || w.companyName.toLowerCase() === q);
+      
+      if (exactMatch) {
+        addWatchlist(exactMatch.ticker);
+      } else if (matchedWatchlist.length > 0) {
+        addWatchlist(matchedWatchlist[0].ticker);
+      } else {
+        setWatchlistError(`'${watchlistQuery}' bulunamadı. Lütfen geçerli bir kod girin.`);
+      }
+    }
+  };
+
+  const handleQueryChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    setWatchlistQuery(e.target.value);
+    setWatchlistError("");
   };
 
   if (!hydrated) return <div className="card h-40 animate-pulse bg-paper" />;
@@ -104,11 +131,13 @@ export function SourcesList({ initialSources }: { initialSources: SourceStatus[]
             <Search size={14} className="absolute left-4 top-1/2 -translate-y-1/2 text-muted" />
             <input 
               value={watchlistQuery} 
-              onChange={e => setWatchlistQuery(e.target.value)} 
-              placeholder="Search company or ticker" 
-              className="w-full rounded-xl border border-line bg-paper pl-10 pr-4 py-3 text-sm outline-none focus:border-brand" 
+              onChange={handleQueryChange}
+              onKeyDown={handleKeyDown}
+              placeholder="Varlık ara veya ekle (örn: CELH)" 
+              className={`w-full rounded-xl border bg-paper pl-10 pr-4 py-3 text-sm outline-none focus:border-brand ${watchlistError ? "border-amber-500" : "border-line"}`} 
             />
           </div>
+          {watchlistError && <p className="mt-2 text-xs font-semibold text-amber-600">{watchlistError}</p>}
           {matchedWatchlist.length > 0 && (
             <div className="absolute z-10 mt-2 w-full rounded-xl border border-line bg-white shadow-xl max-h-60 overflow-auto">
               {matchedWatchlist.map(w => (
@@ -151,14 +180,21 @@ export function SourcesList({ initialSources }: { initialSources: SourceStatus[]
                 <p className="mt-1 text-[9px] font-bold uppercase tracking-wider text-muted">{source.id}</p>
               </div>
               <p className="text-xs font-semibold">{source.type === "mock" && process.env.NODE_ENV === "production" ? "Development / fallback only" : source.type}</p>
-              <span className={`w-fit rounded-full px-2 py-1 text-[9px] font-bold uppercase ${source.status === "success" ? "bg-emerald-50 text-emerald-700" : source.status === "unavailable" ? "bg-amber-50 text-amber-700" : "bg-stone-100 text-stone-600"}`}>{source.status}</span>
+              <span className={`w-fit rounded-full px-2 py-1 text-[9px] font-bold uppercase ${source.status === "success" ? "bg-emerald-50 text-emerald-700" : source.status === "unavailable" ? "bg-amber-50 text-amber-700" : "bg-stone-100 text-stone-600"}`}>
+                {source.status === "disabled" ? "Not Connected" : source.status === "success" ? "Active" : source.status}
+              </span>
               
               <button 
-                onClick={() => updateSource(source.name, !state.enabled, state.priority as "High" | "Medium" | "Low")}
-                className={`flex items-center w-max gap-2 text-xs font-bold rounded-full px-3 py-1.5 transition ${state.enabled ? "bg-brand text-white" : "bg-stone-200 text-muted"}`}
+                onClick={() => { if (source.status !== "disabled") updateSource(source.name, !state.enabled, state.priority as "High" | "Medium" | "Low") }}
+                disabled={source.status === "disabled"}
+                className={`flex items-center w-max gap-2 text-xs font-bold rounded-full px-3 py-1.5 transition ${
+                  source.status === "disabled" 
+                    ? "bg-stone-100 text-stone-400 cursor-not-allowed"
+                    : state.enabled ? "bg-brand text-white hover:bg-brand/90" : "bg-stone-200 text-muted hover:bg-stone-300"
+                }`}
               >
-                <span className={`size-2 rounded-full ${state.enabled ? "bg-emerald-400" : "bg-stone-400"}`} />
-                {state.enabled ? "Etkin" : "Devre dışı"}
+                <span className={`size-2 rounded-full ${source.status === "disabled" ? "bg-stone-300" : state.enabled ? "bg-emerald-400" : "bg-stone-400"}`} />
+                {source.status === "disabled" ? "Planned" : state.enabled ? "Etkin" : "Devre dışı"}
               </button>
 
               <select 
