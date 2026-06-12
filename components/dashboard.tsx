@@ -318,25 +318,30 @@ export function Dashboard() {
                   <p className="mt-2 text-xs leading-relaxed text-muted">{s.explanation}</p>
                   
                   {s.diagnostics && (
-                    <div className="mt-4 p-3 bg-paper rounded-lg border border-line text-[10px] text-muted font-mono leading-tight">
+                    <div className="mt-4 p-3 bg-paper rounded-lg border border-line text-[10px] text-muted font-mono leading-relaxed">
                       <div className="grid grid-cols-2 gap-1 mb-2">
-                        <span>P: {s.diagnostics.priority ?? "-"} | C: {s.diagnostics.confidence ?? "-"}</span>
-                        <span>I: {s.diagnostics.impact ?? "-"} | S: {s.diagnostics.sentimentScore ?? "-"}</span>
+                        <span>Priority: {s.diagnostics.priority ?? "-"}</span>
+                        <span>Confidence: {s.diagnostics.confidence ?? "-"}</span>
+                        <span>Impact: {s.diagnostics.impact ?? "-"}</span>
+                        <span>Sentiment Score: {s.diagnostics.sentimentScore ?? "-"}</span>
+                        <span>Freshness: {s.diagnostics.freshness ?? "-"}</span>
+                        <span>Reliability: {s.diagnostics.reliability ?? "-"}</span>
+                        <span>Source Strength: {s.diagnostics.sourceStrength ?? "-"}</span>
+                        <span>Catalyst: {s.diagnostics.catalystType ?? "-"}</span>
                       </div>
-                      <div className="grid grid-cols-2 gap-1 mb-2">
-                        <span>R: {s.diagnostics.reliability ?? "-"} | D: {s.diagnostics.diversity ?? "-"}</span>
-                        <span>F: {s.diagnostics.freshness ?? "-"}</span>
-                      </div>
-                      <div className="text-brand/80">Match: {s.diagnostics.matchingReason ?? s.relevanceType ?? "Direct"}</div>
+                      <div className="mt-1 text-brand/80">Reason:<br/>{s.diagnostics.reason ?? s.relevanceType ?? "Direct"}</div>
                     </div>
                   )}
 
                   <div className="mt-4 flex flex-col gap-2 border-t border-line pt-3">
-                    <div className="flex items-center justify-between text-[10px] font-semibold text-muted">
-                      <span>{s.sourceDiversity || (s.sourceCount && s.sourceCount > 1 ? `${s.sourceCount} kaynak` : s.source)}</span>
-                      <span>{s.relevanceType ?? "Direct"} match</span>
+                    <div className="grid grid-cols-2 gap-2 text-[10px] font-semibold text-muted mb-1">
+                      <span>Impact: {Math.round((s.impactScore ?? 0) / 10)}/10</span>
+                      <span>Freshness: {Math.round((s.freshnessScore ?? 0) / 10)}/10</span>
                     </div>
-                    <div className="text-[10px] font-semibold">
+                    <div className="text-[10px] font-semibold text-muted flex items-center justify-between">
+                      <span>Source Strength: {s.sourceStrength} ({s.sourceCount ?? 1})</span>
+                    </div>
+                    <div className="text-[10px] font-semibold mt-1">
                       {s.url ? <a href={s.url} target="_blank" rel="noopener noreferrer" className="text-brand hover:underline">Kaynağı aç ↗</a> : <span className="text-muted opacity-50">Signal via external aggregator</span>}
                     </div>
                   </div>

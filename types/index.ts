@@ -46,6 +46,7 @@ export interface MarketTicker {
 export type ConfidenceBadge = "Very High Confidence" | "High Confidence" | "Medium Confidence" | "Low Confidence";
 export type Sentiment = "Bullish" | "Moderately Bullish" | "Neutral" | "Moderately Bearish" | "Bearish";
 export type CatalystType = "Earnings" | "Guidance Raise" | "Guidance Cut" | "Analyst Upgrade" | "Analyst Downgrade" | "Insider Buy" | "Insider Sell" | "Contract Win" | "Contract Loss" | "Acquisition" | "Divestiture" | "AI Infrastructure" | "Regulatory" | "Legal" | "Product Launch" | "Partnership" | "Macro" | "Other";
+export type SourceStrength = "Weak" | "Moderate" | "Strong" | "Very Strong";
 
 export interface PortfolioSignal {
   ticker: string;
@@ -59,17 +60,18 @@ export interface PortfolioSignal {
   sourceCount?: number;
   convictionScore: number;
   priorityScore: number;
-  sourceDiversity: "Original Source" | "Multiple Sources" | "Independent Sources" | "Widespread Coverage";
+  sourceStrength: SourceStrength;
+  sourceStrengthValue?: number;
   diagnostics: {
     impact: number;
     sentimentScore: number;
-    diversity: number;
     freshness: number;
     reliability: number;
     priority: number;
     confidence: number;
     catalystType?: CatalystType;
-    matchingReason?: string;
+    sourceStrength?: number;
+    reason?: string;
   };
   confidenceScore?: number;
   confidenceBadge?: ConfidenceBadge;

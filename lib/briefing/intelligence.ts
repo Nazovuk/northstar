@@ -57,75 +57,153 @@ export function generatePortfolioSignals(items: NewsItem[], settings: UserSettin
 
     const t = item.title.toLowerCase();
 
-    // 1. Determine Catalyst Type (first match wins)
+    // SECTION 2, 4, 5, 6, 7 - Catalyst & Sentiment Score Pipeline
     let catalystType: CatalystType = "Other";
-    let matchingReason = "None";
-    if (/earnings|q[1-4]|revenue|eps/i.test(t)) { catalystType = "Earnings"; matchingReason = "Earnings keyword"; }
-    else if (/raises guidance|guidance raise|outlook raised/i.test(t)) { catalystType = "Guidance Raise"; matchingReason = "Guidance raised"; }
-    else if (/cuts guidance|lowers guidance|outlook cut/i.test(t)) { catalystType = "Guidance Cut"; matchingReason = "Guidance cut"; }
-    else if (/analyst upgrade|upgrades to|outperform/i.test(t)) { catalystType = "Analyst Upgrade"; matchingReason = "Analyst upgrade"; }
-    else if (/analyst downgrade|downgrades to|underperform/i.test(t)) { catalystType = "Analyst Downgrade"; matchingReason = "Analyst downgrade"; }
-    else if (/insider buying|insider purchase/i.test(t)) { catalystType = "Insider Buy"; matchingReason = "Insider buy"; }
-    else if (/insider selling|insider sale/i.test(t)) { catalystType = "Insider Sell"; matchingReason = "Insider sell"; }
-    else if (/contract win|secures contract|awarded/i.test(t)) { catalystType = "Contract Win"; matchingReason = "Contract win"; }
-    else if (/contract loss|loses contract/i.test(t)) { catalystType = "Contract Loss"; matchingReason = "Contract loss"; }
-    else if (/acquisition|acquires|merger/i.test(t)) { catalystType = "Acquisition"; matchingReason = "Acquisition"; }
-    else if (/sec investigation|lawsuit|sued/i.test(t)) { catalystType = "Legal"; matchingReason = "Legal issue"; }
-    else if (/ai infrastructure|ai accelerator|ai server/i.test(t)) { catalystType = "AI Infrastructure"; matchingReason = "AI thematic"; }
+    let baseScore = 0;
+    let reasons: string[] = [];
 
-    // 2. Determine Sentiment (Direction)
-    let sentiment: Sentiment = "Neutral";
-    let sentimentScore = 5; // 0-10 scale mapped internally
-    if (catalystType === "Guidance Raise" || catalystType === "Analyst Upgrade" || catalystType === "Contract Win" || catalystType === "Insider Buy") {
-      sentiment = "Bullish";
-      sentimentScore = 9;
-    } else if (catalystType === "Guidance Cut" || catalystType === "Analyst Downgrade" || catalystType === "Contract Loss" || catalystType === "Insider Sell" || catalystType === "Legal") {
-      sentiment = "Bearish";
-      sentimentScore = 1;
-    } else if (/wins|growth|surge|beats|higher|up|jumps|ai/i.test(t)) {
-      sentiment = "Moderately Bullish";
-      sentimentScore = 7;
-      matchingReason = "Positive keywords";
-    } else if (/down|lower|falls|sells|risk|pressure|misses|drop/i.test(t)) {
-      sentiment = "Moderately Bearish";
-      sentimentScore = 3;
-      matchingReason = "Negative keywords";
-    } else if (catalystType === "Other") {
-      matchingReason = "Direct Ticker Match";
+    // Base Catalysts
+    if (/bankruptcy/i.test(t)) { catalystType = "Other"; baseScore = -10; reasons.push("Bankruptcy risk"); }
+    else if (/sec investigation|probe/i.test(t)) { catalystType = "Regulatory"; baseScore = -9; reasons.push("SEC investigation"); }
+    else if (/raises guidance|guidance raise|outlook raised/i.test(t)) { catalystType = "Guidance Raise"; baseScore = 8; reasons.push("Guidance raise"); }
+    else if (/cuts guidance|lowers guidance|outlook cut|guidance cut/i.test(t)) { catalystType = "Guidance Cut"; baseScore = -8; reasons.push("Guidance cut"); }
+    else if (/earnings beat|beats estimates/i.test(t)) { catalystType = "Earnings"; baseScore = 8; reasons.push("Earnings beat"); }
+    else if (/earnings miss|misses estimates/i.test(t)) { catalystType = "Earnings"; baseScore = -8; reasons.push("Earnings miss"); }
+    else if (/record revenue/i.test(t)) { catalystType = "Earnings"; baseScore = 7; reasons.push("Record revenue"); }
+    else if (/analyst upgrade|upgrades to|outperform|buy rating|initiates.*outperform/i.test(t)) { catalystType = "Analyst Upgrade"; baseScore = 7; reasons.push("Analyst upgrade/outperform"); }
+    else if (/analyst downgrade|downgrades to|underperform|price target cut/i.test(t)) { catalystType = "Analyst Downgrade"; baseScore = -7; reasons.push("Analyst downgrade/price target cut"); }
+    else if (/maintains buy/i.test(t)) { catalystType = "Analyst Upgrade"; baseScore = 4; reasons.push("Maintains buy"); }
+    else if (/contract win|secures contract|awarded/i.test(t)) { catalystType = "Contract Win"; baseScore = 8; reasons.push("Contract win"); }
+    else if (/contract loss|loses contract/i.test(t)) { catalystType = "Contract Loss"; baseScore = -8; reasons.push("Contract loss"); }
+    else if (/regulatory approval|fda approval/i.test(t)) { catalystType = "Regulatory"; baseScore = 8; reasons.push("Regulatory approval"); }
+    else if (/regulatory risk|blocked/i.test(t)) { catalystType = "Regulatory"; baseScore = -8; reasons.push("Regulatory risk"); }
+    else if (/lawsuit|sued/i.test(t)) { catalystType = "Legal"; baseScore = -7; reasons.push("Lawsuit"); }
+    else if (/insider buy|director buys/i.test(t)) { catalystType = "Insider Buy"; baseScore = 6; reasons.push("Insider buy"); }
+    else if (/insider sell|sell.*shares|dump.*shares|sales by/i.test(t) && /ceo|cfo|director|founder|executive|silver lake|egon durban|insider/i.test(t)) { 
+        catalystType = "Insider Sell"; baseScore = -5; reasons.push("Insider sell"); 
+        if (/large|million|billion|\$4\.\d+m/i.test(t)) { baseScore -= 2; reasons.push("Large insider sell"); }
+        if (/ceo|cfo/i.test(t)) { baseScore -= 2; reasons.push("CEO/CFO sell"); }
+    }
+    else if (/major partnership/i.test(t)) { catalystType = "Partnership"; baseScore = 6; reasons.push("Major partnership"); }
+    else if (/major investment/i.test(t)) { catalystType = "Other"; baseScore = 6; reasons.push("Major investment"); }
+    else if (/product launch|launches/i.test(t)) { catalystType = "Product Launch"; baseScore = 5; reasons.push("Product launch"); }
+    else if (/acquisition|acquires|merger/i.test(t)) { catalystType = "Acquisition"; baseScore = 4; reasons.push("Acquisition"); }
+    else if (/divestiture|spins off/i.test(t)) { catalystType = "Divestiture"; baseScore = 0; reasons.push("Divestiture"); }
+    else if (/restructuring|layoffs/i.test(t)) { catalystType = "Other"; baseScore = -3; reasons.push("Restructuring"); }
+    else if (/(inflation|interest rates|cpi) (drops|cools|falls)/i.test(t)) { catalystType = "Macro"; baseScore = 4; reasons.push("Macro positive"); }
+    else if (/(inflation|interest rates|cpi) (rises|hotter|jumps)/i.test(t)) { catalystType = "Macro"; baseScore = -4; reasons.push("Macro negative"); }
+    
+    // Earnings edge cases
+    if (catalystType === "Earnings" || /earnings/i.test(t)) {
+      if (!reasons.some(r => r.includes("beat") || r.includes("miss"))) {
+        if (/revenue up|growth/i.test(t)) {
+          if (/guidance cut/i.test(t)) { catalystType = "Guidance Cut"; baseScore = -2; reasons.push("Revenue up but guidance cut"); }
+          else { baseScore = 3; reasons.push("Earnings revenue growth"); }
+        } else if (/revenue down|miss/i.test(t)) {
+          if (/guidance raise/i.test(t)) { catalystType = "Guidance Raise"; baseScore = 2; reasons.push("Revenue down but guidance raised"); }
+          else { baseScore = -3; reasons.push("Earnings revenue decline"); }
+        }
+      }
     }
 
-    // 3. Evaluate Source Factors (Diversity, Freshness, Reliability)
-    const sc = item.sourceCount ?? 1;
-    let sourceDiversity: "Original Source" | "Multiple Sources" | "Independent Sources" | "Widespread Coverage" = "Original Source";
-    let diversityScore = 2.5; // Out of 10
-    if (sc >= 5) { sourceDiversity = "Widespread Coverage"; diversityScore = 10; }
-    else if (sc >= 3) { sourceDiversity = "Independent Sources"; diversityScore = 7.5; }
-    else if (sc >= 2) { sourceDiversity = "Multiple Sources"; diversityScore = 5; }
+    // Contextual Modifiers
+    let modifierScore = 0;
+    if (/record/i.test(t)) { modifierScore += 2; reasons.push("record"); }
+    if (/accelerating/i.test(t)) { modifierScore += 2; reasons.push("accelerating"); }
+    if (/expansion/i.test(t)) { modifierScore += 1; reasons.push("expansion"); }
+    if (/raised target/i.test(t)) { modifierScore += 2; reasons.push("raised target"); }
+    if (/outperform/i.test(t) && !reasons.includes("Analyst upgrade/outperform")) { modifierScore += 2; reasons.push("outperform"); }
+    if (/buy rating/i.test(t) && !reasons.includes("Analyst upgrade/outperform")) { modifierScore += 2; reasons.push("buy rating"); }
+    if (/strategic investment/i.test(t)) { modifierScore += 2; reasons.push("strategic investment"); }
+    if (/major contract/i.test(t) && !reasons.includes("Contract win")) { modifierScore += 2; reasons.push("major contract"); }
+    if (/demand surge/i.test(t)) { modifierScore += 3; reasons.push("demand surge"); }
+    if (/beats estimates/i.test(t) && !reasons.includes("Earnings beat")) { modifierScore += 3; reasons.push("beats estimates"); }
 
-    let freshness = 7.5; // Out of 10
+    if (/warning/i.test(t)) { modifierScore -= 2; reasons.push("warning"); }
+    if (/weak demand/i.test(t)) { modifierScore -= 3; reasons.push("weak demand"); }
+    if (/margin pressure/i.test(t)) { modifierScore -= 2; reasons.push("margin pressure"); }
+    if (/investigation/i.test(t) && !reasons.includes("SEC investigation")) { modifierScore -= 2; reasons.push("investigation"); }
+    if (/downgrade/i.test(t) && !reasons.includes("Analyst downgrade/price target cut")) { modifierScore -= 2; reasons.push("downgrade"); }
+    if (/price target cut/i.test(t) && !reasons.includes("Analyst downgrade/price target cut")) { modifierScore -= 2; reasons.push("price target cut"); }
+    if (/insider selling/i.test(t) && !reasons.includes("Insider sell")) { modifierScore -= 2; reasons.push("insider selling"); }
+    if (/guidance cut/i.test(t) && !reasons.includes("Guidance cut")) { modifierScore -= 3; reasons.push("guidance cut"); }
+    if (/misses estimates/i.test(t) && !reasons.includes("Earnings miss")) { modifierScore -= 3; reasons.push("misses estimates"); }
+    if (/demand slowdown/i.test(t)) { modifierScore -= 3; reasons.push("demand slowdown"); }
+
+    // AI Infrastructure
+    const aiTickers = ["AMD", "NVDA", "DELL", "NBIS", "VRT", "SMCI", "TEM", "ONDS"];
+    if (aiTickers.includes(ticker)) {
+      if (/ai investment|ai infrastructure|ai contract|gpu demand|hyperscaler expansion|data center expansion/i.test(t)) {
+        catalystType = "AI Infrastructure";
+        modifierScore += 4;
+        reasons.push("AI thematic positive");
+      } else if (/ai demand slowdown|gpu inventory build|hyperscaler capex reduction|ai project cancellation/i.test(t)) {
+        catalystType = "AI Infrastructure";
+        modifierScore -= 4;
+        reasons.push("AI thematic negative");
+      }
+    }
+
+    // Price movement rule check
+    const priceMoveMatch = t.match(/(stock|shares)\s+(moves|jumps|drops|gains|falls|plunges|surges)?\s*([+-]?\d+(\.\d+)?)%/i);
+    if (priceMoveMatch && baseScore === 0) {
+       catalystType = "Other";
+       baseScore = 0;
+       modifierScore = 0;
+       reasons.push("Price movement only");
+    } else if (/below moving averages/i.test(t)) {
+       if (baseScore === 0) catalystType = "Other";
+       modifierScore -= 3;
+       reasons.push("below moving averages");
+    }
+
+    let finalSentimentScore = baseScore + modifierScore;
+    finalSentimentScore = Math.max(-10, Math.min(10, finalSentimentScore));
+    
+    if (reasons.length === 0) reasons.push("General context");
+
+    // Map Sentiment Score to Category
+    let sentiment: Sentiment = "Neutral";
+    if (finalSentimentScore >= 7) sentiment = "Bullish";
+    else if (finalSentimentScore >= 3) sentiment = "Moderately Bullish";
+    else if (finalSentimentScore <= -7) sentiment = "Bearish";
+    else if (finalSentimentScore <= -3) sentiment = "Moderately Bearish";
+
+    // Impact
+    const impactVal = item.relevanceScore ?? 70;
+
+    // Freshness (0-100)
+    let freshnessVal = 60;
     if (item.publishedAt && item.publishedAt.includes("T")) {
        const hours = (Date.now() - new Date(item.publishedAt).getTime()) / (1000 * 60 * 60);
-       if (hours <= 1) freshness = 10;
-       else if (hours <= 4) freshness = 8.5;
-       else if (hours <= 12) freshness = 6.0;
-       else freshness = 4.0;
+       if (hours <= 1) freshnessVal = 100;
+       else if (hours <= 4) freshnessVal = 85;
+       else if (hours <= 12) freshnessVal = 60;
+       else freshnessVal = 40;
     }
 
-    const reliabilityScore = (item.sourceReliabilityScore ?? 8) / 10 * 10; // ensure 0-10 scale
+    // Source Strength (0-100)
+    const sourceCount = item.sourceCount ?? 1;
+    const sourceCountScore = sourceCount >= 5 ? 100 : sourceCount >= 3 ? 75 : sourceCount >= 2 ? 50 : 25;
+    const relScore = (item.sourceReliabilityScore ?? 8) * 10;
+    const verifScore = item.origin === "live" ? 100 : 50;
+    const sourceStrengthValue = Math.round((sourceCountScore * 0.5) + (relScore * 0.3) + (verifScore * 0.2));
+    
+    let sourceStrengthLabel: any = "Weak";
+    if (sourceStrengthValue >= 80) sourceStrengthLabel = "Very Strong";
+    else if (sourceStrengthValue >= 60) sourceStrengthLabel = "Strong";
+    else if (sourceStrengthValue >= 40) sourceStrengthLabel = "Moderate";
 
-    // 4. Calculate Confidence (Trust Level)
-    const confidenceScore = Math.round((reliabilityScore * 5) + (diversityScore * 3) + (freshness * 2));
+    // Confidence
+    const confidenceScore = Math.round((relScore * 0.4) + (sourceCountScore * 0.3) + (freshnessVal * 0.3));
     let confidenceBadge: ConfidenceBadge = "Medium Confidence";
-    if (confidenceScore >= 85) confidenceBadge = "Very High Confidence";
-    else if (confidenceScore >= 70) confidenceBadge = "High Confidence";
+    if (confidenceScore >= 80) confidenceBadge = "Very High Confidence";
+    else if (confidenceScore >= 60) confidenceBadge = "High Confidence";
     else if (confidenceScore <= 40) confidenceBadge = "Low Confidence";
 
-    // 5. Calculate Impact (Scale of change)
-    let dynamicImpact = 5;
-    if (sentiment === "Bullish" || sentiment === "Bearish") dynamicImpact = 9;
-    else if (sentiment === "Moderately Bullish" || sentiment === "Moderately Bearish") dynamicImpact = 7;
-    if (new RegExp(`\\b${ticker}\\b`, "i").test(t)) dynamicImpact += 1;
-    dynamicImpact = Math.min(10, dynamicImpact);
+    // Priority
+    const sentimentMagnitude = Math.abs(finalSentimentScore) * 10; // 0-100
+    const priorityScore = Math.round((impactVal * 0.35) + (freshnessVal * 0.25) + (sentimentMagnitude * 0.20) + (sourceStrengthValue * 0.10) + (confidenceScore * 0.10));
 
     // Legacy Support Variables
     let legacyImpact: Impact = "Neutral";
@@ -133,56 +211,51 @@ export function generatePortfolioSignals(items: NewsItem[], settings: UserSettin
     else if (sentiment === "Bearish") legacyImpact = "High Risk";
     else if (sentiment === "Moderately Bullish") legacyImpact = "Bullish";
     else if (sentiment === "Moderately Bearish") legacyImpact = "Bearish";
-    const legacyImpactScore = dynamicImpact;
-
-    // 6. Calculate Priority Score (How critical is this?)
-    // Priority depends on Impact, Confidence, and absolute Magnitude of Sentiment
-    const sentimentMagnitude = Math.abs(sentimentScore - 5) * 2; // scale of 0 to 8
-    const priorityScore = Math.round((dynamicImpact * 4) + (confidenceScore * 0.3) + (sentimentMagnitude * 1.5) + (diversityScore * 1.5) + (freshness * 1.5));
 
     console.log(`Ticker: ${ticker}`);
     console.log(`PriorityScore: ${priorityScore}`);
     console.log(`Confidence: ${confidenceScore} (${confidenceBadge})`);
-    console.log(`Impact: ${dynamicImpact}`);
-    console.log(`Sentiment: ${sentimentScore} (${sentiment})`);
-    console.log(`Freshness: ${freshness}`);
-    console.log(`Diversity: ${diversityScore}`);
-    console.log(`Reliability: ${reliabilityScore}`);
+    console.log(`Impact: ${impactVal}`);
+    console.log(`Sentiment: ${finalSentimentScore} (${sentiment})`);
+    console.log(`Freshness: ${freshnessVal}`);
+    console.log(`SourceStrength: ${sourceStrengthValue} (${sourceStrengthLabel})`);
+    console.log(`Reliability: ${relScore}`);
     console.log(`Catalyst: ${catalystType}`);
     console.log(`--------------------------------------------------`);
 
     const diagnostics = {
-      impact: dynamicImpact,
-      sentimentScore: sentimentScore, // using sentimentScore instead of sentiment
-      diversity: diversityScore,
-      freshness: freshness,
-      reliability: reliabilityScore,
+      impact: impactVal,
+      sentimentScore: finalSentimentScore,
+      freshness: freshnessVal,
+      reliability: relScore,
       priority: priorityScore,
       confidence: confidenceScore,
       catalystType,
-      matchingReason
+      reason: reasons.join(", "),
+      sourceStrength: sourceStrengthValue
     };
 
     return { 
       ticker: ticker, 
       headline: item.title, 
-      impact: legacyImpact, // legacy 
+      impact: legacyImpact, 
       relevanceScore: item.relevanceScore, 
       explanation: `${item.portfolioRelevance} etki: ${item.whyShown ?? whyItMatters(item)}.`, 
       source: item.source, 
       url: item.url || item.sourceUrl, 
       relevanceType: item.portfolioRelevance, 
       sourceCount: item.sourceCount,
-      convictionScore: confidenceScore, // legacy backward compat
+      convictionScore: confidenceScore,
       priorityScore,
-      sourceDiversity,
+      sourceStrength: sourceStrengthLabel,
+      sourceStrengthValue,
       diagnostics,
       confidenceScore,
       confidenceBadge,
       sentiment,
       catalystType,
-      impactScore: legacyImpactScore,
-      freshnessScore: freshness,
+      impactScore: impactVal,
+      freshnessScore: freshnessVal,
       sentimentMagnitude
     } as PortfolioSignal;
   }).filter((signal): signal is PortfolioSignal => signal !== null)
@@ -190,9 +263,9 @@ export function generatePortfolioSignals(items: NewsItem[], settings: UserSettin
     if (a.priorityScore !== b.priorityScore) return b.priorityScore - a.priorityScore;
     if ((a.impactScore ?? 0) !== (b.impactScore ?? 0)) return (b.impactScore ?? 0) - (a.impactScore ?? 0);
     if ((a.freshnessScore ?? 0) !== (b.freshnessScore ?? 0)) return (b.freshnessScore ?? 0) - (a.freshnessScore ?? 0);
-    const aDiv = a.diagnostics?.diversity ?? 0;
-    const bDiv = b.diagnostics?.diversity ?? 0;
-    if (aDiv !== bDiv) return bDiv - aDiv;
+    const aSS = a.sourceStrengthValue ?? 0;
+    const bSS = b.sourceStrengthValue ?? 0;
+    if (aSS !== bSS) return bSS - aSS;
     return (b.confidenceScore ?? 0) - (a.confidenceScore ?? 0);
   });
 }
