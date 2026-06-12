@@ -3,7 +3,7 @@ import fs from 'fs';
 async function run() {
   console.log("PHASE 1 - ROOT CAUSE ANALYSIS");
   try {
-    const res = await fetch('http://localhost:3000/api/brief/generate', {
+    const res = await fetch('https://northstar-omega-two.vercel.app/api/brief/generate', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({

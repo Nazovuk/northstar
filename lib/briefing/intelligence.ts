@@ -3,11 +3,12 @@ import type { Impact, MarketTicker, NewsItem, NorthstarVerdict, PortfolioSignal,
 const priority = (item: NewsItem) => item.portfolioRelevance === "Direct" ? 0 : item.category === "Markets" ? 1 : item.region === "UK" ? 2 : item.region === "Türkiye" ? 3 : 4;
 
 function whyItMatters(item: NewsItem): string {
-  if (item.portfolioRelevance === "Direct") return "portföy değerlemesi ve kısa vadeli oynaklık için doğrudan önemli";
-  if (item.category === "Markets") return "risk iştahı ve varlık fiyatlaması için önemli";
-  if (item.region === "UK") return "sterlin, BOE beklentileri ve UK görünümü için önemli";
-  if (item.region === "Türkiye") return "TL, faiz beklentileri ve BIST görünümü için önemli";
-  return "küresel risk görünümünü değiştirebileceği için önemli";
+  if (item.portfolioRelevance === "Direct") return "İlgili hisse için kısa vadeli fiyatlama ve haber akışı riskini artırır.";
+  if (item.category === "Geopolitics" || item.category === "Politics") return "Enerji fiyatları, savunma hisseleri ve risk primi açısından önemlidir.";
+  if (item.region === "UK") return "Sterlin, BOE beklentileri ve UK varlık fiyatlaması açısından izlenmeli.";
+  if (item.region === "Türkiye") return "Kur, faiz beklentileri ve BIST fiyatlaması üzerinde etkili olabilir.";
+  if (item.category === "Markets" || item.category === "Macro") return "Risk iştahı, enerji fiyatları ve endeks yönü üzerinde kısa vadeli etkisi olabilir.";
+  return "Küresel risk görünümünü değiştirebileceği için yakından izlenmeli.";
 }
 
 export function generateSummary(items: NewsItem[], max = 7): Array<{ whatHappened: string; whyItMatters: string; portfolioImpact: string }> {

@@ -44,11 +44,24 @@ function feeds(settings: UserSettings): GoogleFeed[] {
 }
 
 function normalizeTitle(title: string): string {
-  return title.replace(/\s+-\s+[^-]+$/, "").trim();
+  return title.replace(/\s-\s[^-]+$/, "");
+}
+
+function cleanText(text: string): string {
+  if (!text) return "";
+  const decoded = text
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&apos;/g, "'")
+    .replace(/&amp;/g, "&")
+    .replace(/&#x27;/g, "'")
+    .replace(/&#39;/g, "'");
+  return decoded.replace(/<[^>]*>?/gm, "").trim();
 }
 
 function normalizeItem(feed: GoogleFeed, raw: Awaited<ReturnType<typeof fetchRssFeed>>[number], index: number, settings: UserSettings): NewsItem {
-  const title = normalizeTitle(raw.title);
+  const title = cleanText(normalizeTitle(raw.title));
   
   let relatedTickers = settings.portfolio.map(p => p.ticker).filter((ticker) => new RegExp(`\\b${ticker}\\b`, "i").test(title));
   
@@ -61,7 +74,7 @@ function normalizeItem(feed: GoogleFeed, raw: Awaited<ReturnType<typeof fetchRss
   return {
     id: `${feed.id}-${raw.id || index}`,
     title,
-    summary: raw.description || "Canlı RSS kaynağından alınan güncel haber sinyali.",
+    summary: cleanText(raw.description) || "Canlı RSS kaynağından alınan güncel haber sinyali.",
     region: feed.region,
     category: relatedTickers.length ? "Markets" : feed.category,
     source: raw.source || feed.label,
@@ -77,7 +90,7 @@ function normalizeItem(feed: GoogleFeed, raw: Awaited<ReturnType<typeof fetchRss
     urgencyScore: direct ? 6 : 5,
     sourceReliabilityScore: 8,
     noiseScore: direct ? 2 : portfolioFeedNoise ? 8 : 4,
-    portfolioRelevance: direct ? "Direct" : feed.category === "Markets" ? "Macro" : "Noise",
+    portfolioRelevance: direct ? "Direct" : ["Markets", "Macro", "Politics"].includes(feed.category) ? "Macro" : "Noise",
     relatedTickers,
   };
 }
