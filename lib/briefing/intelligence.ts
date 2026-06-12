@@ -117,6 +117,7 @@ export function generatePortfolioSignals(items: NewsItem[], settings: UserSettin
 
       relScore += catalystBonus;
       if (relScore < 60) continue; // REJECT
+      relScore = Math.max(0, Math.min(100, relScore));
 
       // PHASE 3: Noise Filter
       let noiseScore = 0;
@@ -156,7 +157,8 @@ export function generatePortfolioSignals(items: NewsItem[], settings: UserSettin
       priorityScore += (mag * 3);
       priorityScore = Math.max(0, Math.min(100, priorityScore));
 
-      const confidenceScore = Math.round((rel * 5) + (sc * 3) + 20);
+      let confidenceScore = Math.round((rel * 5) + (sc * 3) + 20);
+      confidenceScore = Math.max(0, Math.min(100, confidenceScore));
       let confidenceBadge: ConfidenceBadge = "Medium Confidence";
       if (confidenceScore >= 80) confidenceBadge = "Very High Confidence";
       else if (confidenceScore >= 60) confidenceBadge = "High Confidence";
