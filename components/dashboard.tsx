@@ -110,7 +110,9 @@ export function Dashboard() {
     ? settings.watchlist 
     : defaultSettings.watchlist;
     
-  const portfolioSignals = activeBrief.portfolioSignals.filter((signal) => activeWatchlist.includes(signal.ticker));
+  const portfolioSignals = activeBrief.portfolioSignals
+    .filter((signal) => activeWatchlist.includes(signal.ticker))
+    .sort((a, b) => b.priorityScore - a.priorityScore);
 
   const visiblePortfolio = useMemo(() => {
     switch (portfolioFilter) {
@@ -304,10 +306,22 @@ export function Dashboard() {
                   </div>
                   <h3 className="mt-4 text-sm font-bold">{s.headline}</h3>
                   <p className="mt-2 text-xs leading-relaxed text-muted">{s.explanation}</p>
+                  
+                  <div className="mt-4 pt-3 flex flex-col gap-2">
+                    <div className="flex items-center justify-between">
+                      <span className="text-[10px] font-bold uppercase tracking-wider text-muted">Conviction</span>
+                      <span className="text-xs font-bold">{s.convictionScore}/100</span>
+                    </div>
+                    {/* Visual bar for conviction score */}
+                    <div className="h-1.5 w-full bg-line rounded-full overflow-hidden">
+                      <div className={`h-full ${s.convictionScore >= 80 ? "bg-emerald-500" : s.convictionScore >= 60 ? "bg-amber-400" : "bg-rose-500"}`} style={{ width: `${s.convictionScore}%` }} />
+                    </div>
+                  </div>
+
                   <div className="mt-4 flex flex-col gap-2 border-t border-line pt-3">
                     <div className="flex items-center justify-between text-[10px] font-semibold text-muted">
-                      <span>{s.sourceCount && s.sourceCount > 1 ? `${s.sourceCount} kaynak` : s.source}</span>
-                      <span>{s.relevanceType ?? "Direct"} · {s.relevanceScore}/10</span>
+                      <span>{s.sourceDiversity}</span>
+                      <span>{s.relevanceType ?? "Direct"}</span>
                     </div>
                     <div className="text-[10px] font-semibold">
                       {s.url ? <a href={s.url} target="_blank" rel="noopener noreferrer" className="text-brand hover:underline">Kaynağı aç ↗</a> : <span className="text-muted opacity-50">Signal via external aggregator</span>}

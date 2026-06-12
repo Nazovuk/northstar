@@ -58,9 +58,15 @@ export function generatePortfolioSignals(items: NewsItem[], settings: UserSettin
     }
     const negative = /down|lower|falls|sells|risk|pressure|cuts|misses|drop/i.test(item.title);
     const positive = /wins|growth|surge|raises|beats|contract|expands|higher|up|jumps/i.test(item.title);
-    
+    const strongPositive = /analyst upgrade|outperform|raised guidance|major contract win/i.test(item.title);
+    const strongNegative = /insider selling|guidance cut|downgrade|sec investigation/i.test(item.title);
+
     let impact: Impact = "Neutral";
-    if (negative) {
+    if (strongNegative) {
+      impact = "High Risk";
+    } else if (strongPositive) {
+      impact = "High Conviction";
+    } else if (negative) {
       if ((item.impactScore ?? 0) >= 8 || (item.sourceCount ?? 1) >= 3 || (item.relevanceScore ?? 0) >= 8) {
         impact = "High Risk";
       } else {
@@ -73,8 +79,49 @@ export function generatePortfolioSignals(items: NewsItem[], settings: UserSettin
         impact = "Bullish";
       }
     }
+
+    const convictionScore = Math.min(100, Math.floor(((item.impactScore ?? 5) * 4 + (item.sourceReliabilityScore ?? 5) * 6) / 10 * 10));
     
-    return { ticker: ticker, headline: item.title, impact, relevanceScore: item.relevanceScore, explanation: `${item.portfolioRelevance} etki: ${item.whyShown ?? whyItMatters(item)}.`, source: item.source, url: item.url || item.sourceUrl, relevanceType: item.portfolioRelevance, sourceCount: item.sourceCount };
+    let sourceDiversity: "Original Source" | "Multiple Sources" | "Independent Sources" | "Widespread Coverage" = "Original Source";
+    const sc = item.sourceCount ?? 1;
+    if (sc >= 5) sourceDiversity = "Widespread Coverage";
+    else if (sc >= 3) sourceDiversity = "Independent Sources";
+    else if (sc >= 2) sourceDiversity = "Multiple Sources";
+
+    let freshness = 75;
+    if (item.publishedAt && item.publishedAt.includes("T")) {
+       const hours = (Date.now() - new Date(item.publishedAt).getTime()) / (1000 * 60 * 60);
+       if (hours <= 1) freshness = 100;
+       else if (hours <= 4) freshness = 85;
+       else if (hours <= 12) freshness = 60;
+       else freshness = 40;
+    }
+
+    let impactScoreWeight = 50;
+    if (impact === "High Risk" || impact === "High Conviction") impactScoreWeight = 100;
+    else if (impact === "Bullish" || impact === "Bearish") impactScoreWeight = 75;
+
+    let sdScore = 25;
+    if (sourceDiversity === "Widespread Coverage") sdScore = 100;
+    else if (sourceDiversity === "Independent Sources") sdScore = 75;
+    else if (sourceDiversity === "Multiple Sources") sdScore = 50;
+
+    const priorityScore = Math.round((impactScoreWeight * 0.40) + (convictionScore * 0.30) + (sdScore * 0.15) + (freshness * 0.15));
+
+    return { 
+      ticker: ticker, 
+      headline: item.title, 
+      impact, 
+      relevanceScore: item.relevanceScore, 
+      explanation: `${item.portfolioRelevance} etki: ${item.whyShown ?? whyItMatters(item)}.`, 
+      source: item.source, 
+      url: item.url || item.sourceUrl, 
+      relevanceType: item.portfolioRelevance, 
+      sourceCount: item.sourceCount,
+      convictionScore,
+      priorityScore,
+      sourceDiversity
+    };
   }).filter((signal): signal is PortfolioSignal => signal !== null);
 }
 
