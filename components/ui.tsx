@@ -1,5 +1,5 @@
 import { ArrowDownRight, ArrowUpRight, Minus } from "lucide-react";
-import type { Impact } from "@/types";
+import type { Impact, Sentiment, ConfidenceBadge as ConfidenceBadgeType, CatalystType } from "@/types";
 
 export function Change({ value }: { value: number }) {
   const positive = value > 0;
@@ -17,6 +17,31 @@ export function ImpactBadge({ impact }: { impact: Impact }) {
     "High Risk": "bg-rose-100 text-rose-800 border border-rose-300"
   };
   return <span className={`rounded-full px-2 py-1 text-[10px] font-bold uppercase tracking-wide ${styles[impact]}`}>{impact}</span>;
+}
+
+export function SentimentBadge({ sentiment }: { sentiment: Sentiment }) {
+  const styles: Record<Sentiment, string> = {
+    "Bullish": "bg-emerald-100 text-emerald-800 border border-emerald-300",
+    "Moderately Bullish": "bg-emerald-50 text-emerald-700",
+    "Neutral": "bg-stone-100 text-stone-600",
+    "Moderately Bearish": "bg-rose-50 text-rose-700",
+    "Bearish": "bg-rose-100 text-rose-800 border border-rose-300"
+  };
+  return <span className={`rounded-full px-2 py-1 text-[10px] font-bold uppercase tracking-wide ${styles[sentiment]}`}>{sentiment}</span>;
+}
+
+export function ConfidenceBadge({ confidence }: { confidence: ConfidenceBadgeType }) {
+  const styles: Record<ConfidenceBadgeType, string> = {
+    "Very High Confidence": "bg-blue-100 text-blue-800 border border-blue-300",
+    "High Confidence": "bg-blue-50 text-blue-700",
+    "Medium Confidence": "bg-slate-100 text-slate-700",
+    "Low Confidence": "bg-slate-50 text-slate-500"
+  };
+  return <span className={`rounded-full px-2 py-1 text-[10px] font-bold uppercase tracking-wide ${styles[confidence]}`}>{confidence}</span>;
+}
+
+export function CatalystBadge({ catalyst }: { catalyst: CatalystType }) {
+  return <span className={`rounded-full px-2 py-1 text-[10px] font-bold uppercase tracking-wide bg-amber-50 text-amber-700 border border-amber-200`}>{catalyst}</span>;
 }
 
 export function SectionHeader({ kicker, title, action }: { kicker: string; title: string; action?: React.ReactNode }) {

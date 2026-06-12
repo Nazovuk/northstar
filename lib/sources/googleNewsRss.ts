@@ -70,30 +70,17 @@ function cleanText(text: string): string {
   return decoded.replace(/<[^>]*>?/gm, "").trim();
 }
 
-
 function normalizeItem(feed: GoogleFeed, raw: Awaited<ReturnType<typeof fetchRssFeed>>[number], index: number, settings: UserSettings): NewsItem {
   const title = cleanText(normalizeTitle(raw.title));
-  const summaryText = cleanText(raw.description);
-  const fullText = `${title} ${summaryText}`;
   
-  let relatedTickers = (settings.watchlist || []).filter((ticker) => {
-    const entry = WatchlistRegistry.find(w => w.ticker === ticker);
-    const names = [ticker];
-    if (entry) {
-      names.push(entry.companyName);
-      if (entry.aliases) names.push(...entry.aliases);
-    }
-    return names.some(name => new RegExp(`\\b${name}\\b`, "i").test(fullText));
-  });
-  
-  const explicitMatch = relatedTickers.length > 0;
+  let relatedTickers = (settings.watchlist || []).filter((ticker) => new RegExp(`\\b${ticker}\\b`, "i").test(title));
   
   if (feed.targetTicker && !relatedTickers.includes(feed.targetTicker)) {
     relatedTickers.push(feed.targetTicker);
   }
 
-  const direct = explicitMatch;
-  const portfolioFeedNoise = feed.isPortfolioInternal && !explicitMatch;
+  const direct = relatedTickers.length > 0;
+  const portfolioFeedNoise = feed.isPortfolioInternal && !direct;
   return {
     id: `${feed.id}-${raw.id || index}`,
     title,

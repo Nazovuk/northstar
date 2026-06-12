@@ -1,4 +1,4 @@
-import type { Impact, MarketTicker, NewsItem, NorthstarVerdict, PortfolioSignal, UserSettings } from "@/types";
+import type { Impact, MarketTicker, NewsItem, NorthstarVerdict, PortfolioSignal, UserSettings, CatalystType, Sentiment, ConfidenceBadge } from "@/types";
 
 const priority = (item: NewsItem) => item.portfolioRelevance === "Direct" ? 0 : item.category === "Markets" ? 1 : item.region === "UK" ? 2 : item.region === "Türkiye" ? 3 : 4;
 
@@ -53,111 +53,148 @@ export function generatePortfolioSignals(items: NewsItem[], settings: UserSettin
         return (b.finalScore ?? 0) - (a.finalScore ?? 0);
       });
     const item = candidates[0];
-    if (!item) {
-      return null;
-    }
-    const negative = /down|lower|falls|sells|risk|pressure|cuts|misses|drop/i.test(item.title);
-    const positive = /wins|growth|surge|raises|beats|contract|expands|higher|up|jumps/i.test(item.title);
-    const strongPositive = /analyst upgrade|outperform|raised guidance|major contract win/i.test(item.title);
-    const strongNegative = /insider selling|guidance cut|downgrade|sec investigation/i.test(item.title);
+    if (!item) return null;
 
-    let impact: Impact = "Neutral";
-    if (strongNegative) {
-      impact = "High Risk";
-    } else if (strongPositive) {
-      impact = "High Conviction";
-    } else if (negative) {
-      if ((item.impactScore ?? 0) >= 8 || (item.sourceCount ?? 1) >= 3 || (item.relevanceScore ?? 0) >= 8) {
-        impact = "High Risk";
-      } else {
-        impact = "Bearish";
-      }
-    } else if (positive || item.category === "AI" || item.category === "Technology") {
-      if ((item.impactScore ?? 0) >= 8 || (item.sourceCount ?? 1) >= 3 || (item.relevanceScore ?? 0) >= 8) {
-        impact = "High Conviction";
-      } else {
-        impact = "Bullish";
-      }
+    const t = item.title.toLowerCase();
+
+    // 1. Determine Catalyst Type (first match wins)
+    let catalystType: CatalystType = "Other";
+    let matchingReason = "None";
+    if (/earnings|q[1-4]|revenue|eps/i.test(t)) { catalystType = "Earnings"; matchingReason = "Earnings keyword"; }
+    else if (/raises guidance|guidance raise|outlook raised/i.test(t)) { catalystType = "Guidance Raise"; matchingReason = "Guidance raised"; }
+    else if (/cuts guidance|lowers guidance|outlook cut/i.test(t)) { catalystType = "Guidance Cut"; matchingReason = "Guidance cut"; }
+    else if (/analyst upgrade|upgrades to|outperform/i.test(t)) { catalystType = "Analyst Upgrade"; matchingReason = "Analyst upgrade"; }
+    else if (/analyst downgrade|downgrades to|underperform/i.test(t)) { catalystType = "Analyst Downgrade"; matchingReason = "Analyst downgrade"; }
+    else if (/insider buying|insider purchase/i.test(t)) { catalystType = "Insider Buy"; matchingReason = "Insider buy"; }
+    else if (/insider selling|insider sale/i.test(t)) { catalystType = "Insider Sell"; matchingReason = "Insider sell"; }
+    else if (/contract win|secures contract|awarded/i.test(t)) { catalystType = "Contract Win"; matchingReason = "Contract win"; }
+    else if (/contract loss|loses contract/i.test(t)) { catalystType = "Contract Loss"; matchingReason = "Contract loss"; }
+    else if (/acquisition|acquires|merger/i.test(t)) { catalystType = "Acquisition"; matchingReason = "Acquisition"; }
+    else if (/sec investigation|lawsuit|sued/i.test(t)) { catalystType = "Legal"; matchingReason = "Legal issue"; }
+    else if (/ai infrastructure|ai accelerator|ai server/i.test(t)) { catalystType = "AI Infrastructure"; matchingReason = "AI thematic"; }
+
+    // 2. Determine Sentiment (Direction)
+    let sentiment: Sentiment = "Neutral";
+    let sentimentScore = 5; // 0-10 scale mapped internally
+    if (catalystType === "Guidance Raise" || catalystType === "Analyst Upgrade" || catalystType === "Contract Win" || catalystType === "Insider Buy") {
+      sentiment = "Bullish";
+      sentimentScore = 9;
+    } else if (catalystType === "Guidance Cut" || catalystType === "Analyst Downgrade" || catalystType === "Contract Loss" || catalystType === "Insider Sell" || catalystType === "Legal") {
+      sentiment = "Bearish";
+      sentimentScore = 1;
+    } else if (/wins|growth|surge|beats|higher|up|jumps|ai/i.test(t)) {
+      sentiment = "Moderately Bullish";
+      sentimentScore = 7;
+      matchingReason = "Positive keywords";
+    } else if (/down|lower|falls|sells|risk|pressure|misses|drop/i.test(t)) {
+      sentiment = "Moderately Bearish";
+      sentimentScore = 3;
+      matchingReason = "Negative keywords";
+    } else if (catalystType === "Other") {
+      matchingReason = "Direct Ticker Match";
     }
 
-    let sourceDiversity: "Original Source" | "Multiple Sources" | "Independent Sources" | "Widespread Coverage" = "Original Source";
+    // 3. Evaluate Source Factors (Diversity, Freshness, Reliability)
     const sc = item.sourceCount ?? 1;
-    if (sc >= 5) sourceDiversity = "Widespread Coverage";
-    else if (sc >= 3) sourceDiversity = "Independent Sources";
-    else if (sc >= 2) sourceDiversity = "Multiple Sources";
+    let sourceDiversity: "Original Source" | "Multiple Sources" | "Independent Sources" | "Widespread Coverage" = "Original Source";
+    let diversityScore = 2.5; // Out of 10
+    if (sc >= 5) { sourceDiversity = "Widespread Coverage"; diversityScore = 10; }
+    else if (sc >= 3) { sourceDiversity = "Independent Sources"; diversityScore = 7.5; }
+    else if (sc >= 2) { sourceDiversity = "Multiple Sources"; diversityScore = 5; }
 
-    let freshness = 75;
+    let freshness = 7.5; // Out of 10
     if (item.publishedAt && item.publishedAt.includes("T")) {
        const hours = (Date.now() - new Date(item.publishedAt).getTime()) / (1000 * 60 * 60);
-       if (hours <= 1) freshness = 100;
-       else if (hours <= 4) freshness = 85;
-       else if (hours <= 12) freshness = 60;
-       else freshness = 40;
+       if (hours <= 1) freshness = 10;
+       else if (hours <= 4) freshness = 8.5;
+       else if (hours <= 12) freshness = 6.0;
+       else freshness = 4.0;
     }
 
-    let sentimentScore = 5;
-    if (strongPositive) sentimentScore = 9;
-    else if (strongNegative) sentimentScore = 1;
-    else if (positive) sentimentScore = 7;
-    else if (negative) sentimentScore = 3;
+    const reliabilityScore = (item.sourceReliabilityScore ?? 8) / 10 * 10; // ensure 0-10 scale
 
+    // 4. Calculate Confidence (Trust Level)
+    const confidenceScore = Math.round((reliabilityScore * 5) + (diversityScore * 3) + (freshness * 2));
+    let confidenceBadge: ConfidenceBadge = "Medium Confidence";
+    if (confidenceScore >= 85) confidenceBadge = "Very High Confidence";
+    else if (confidenceScore >= 70) confidenceBadge = "High Confidence";
+    else if (confidenceScore <= 40) confidenceBadge = "Low Confidence";
+
+    // 5. Calculate Impact (Scale of change)
     let dynamicImpact = 5;
-    if (strongPositive || strongNegative) dynamicImpact = 9;
-    else if (positive || negative) dynamicImpact = 7;
-    if (new RegExp(`\\b${ticker}\\b`, "i").test(item.title)) dynamicImpact += 1;
+    if (sentiment === "Bullish" || sentiment === "Bearish") dynamicImpact = 9;
+    else if (sentiment === "Moderately Bullish" || sentiment === "Moderately Bearish") dynamicImpact = 7;
+    if (new RegExp(`\\b${ticker}\\b`, "i").test(t)) dynamicImpact += 1;
+    dynamicImpact = Math.min(10, dynamicImpact);
 
-    const relScore = item.sourceReliabilityScore ?? 8;
-    const hash = item.title.split("").reduce((acc, char) => acc + char.charCodeAt(0), 0);
-    const variance = (hash % 15) - 7;
-    
-    let sdScore = 25;
-    if (sourceDiversity === "Widespread Coverage") sdScore = 100;
-    else if (sourceDiversity === "Independent Sources") sdScore = 75;
-    else if (sourceDiversity === "Multiple Sources") sdScore = 50;
+    // Legacy Support Variables
+    let legacyImpact: Impact = "Neutral";
+    if (sentiment === "Bullish") legacyImpact = "High Conviction";
+    else if (sentiment === "Bearish") legacyImpact = "High Risk";
+    else if (sentiment === "Moderately Bullish") legacyImpact = "Bullish";
+    else if (sentiment === "Moderately Bearish") legacyImpact = "Bearish";
+    const legacyImpactScore = dynamicImpact;
 
-    let convictionScore = Math.round((dynamicImpact * 4) + (sentimentScore * 3) + (relScore * 1.5) + ((sdScore / 10) * 1.5) + variance);
-    convictionScore = Math.max(0, Math.min(100, convictionScore));
+    // 6. Calculate Priority Score (How critical is this?)
+    // Priority depends on Impact, Confidence, and absolute Magnitude of Sentiment
+    const sentimentMagnitude = Math.abs(sentimentScore - 5) * 2; // scale of 0 to 8
+    const priorityScore = Math.round((dynamicImpact * 4) + (confidenceScore * 0.3) + (sentimentMagnitude * 1.5) + (diversityScore * 1.5) + (freshness * 1.5));
 
-    let impactScoreWeight = 50;
-    if (impact === "High Risk" || impact === "High Conviction") impactScoreWeight = 100;
-    else if (impact === "Bullish" || impact === "Bearish") impactScoreWeight = 75;
-
-    const priorityScore = Math.round((impactScoreWeight * 0.40) + (convictionScore * 0.30) + (sdScore * 0.15) + (freshness * 0.15));
+    console.log(`Ticker: ${ticker}`);
+    console.log(`PriorityScore: ${priorityScore}`);
+    console.log(`Confidence: ${confidenceScore} (${confidenceBadge})`);
+    console.log(`Impact: ${dynamicImpact}`);
+    console.log(`Sentiment: ${sentimentScore} (${sentiment})`);
+    console.log(`Freshness: ${freshness}`);
+    console.log(`Diversity: ${diversityScore}`);
+    console.log(`Reliability: ${reliabilityScore}`);
+    console.log(`Catalyst: ${catalystType}`);
+    console.log(`--------------------------------------------------`);
 
     const diagnostics = {
       impact: dynamicImpact,
-      sentiment: sentimentScore,
-      diversity: sdScore / 10,
-      freshness: freshness / 10,
-      reliability: relScore
+      sentimentScore: sentimentScore, // using sentimentScore instead of sentiment
+      diversity: diversityScore,
+      freshness: freshness,
+      reliability: reliabilityScore,
+      priority: priorityScore,
+      confidence: confidenceScore,
+      catalystType,
+      matchingReason
     };
-
-    console.log(`Ticker: ${ticker}`);
-    console.log(`Conviction: ${convictionScore}`);
-    console.log(`Impact: ${dynamicImpact}`);
-    console.log(`Sentiment: ${sentimentScore}`);
-    console.log(`Freshness: ${freshness}`);
-    console.log(`Diversity: ${sdScore}`);
-    console.log(`Reliability: ${relScore}`);
-    console.log(`PriorityScore: ${priorityScore}`);
-    console.log(`--------------------------------------------------`);
 
     return { 
       ticker: ticker, 
       headline: item.title, 
-      impact, 
+      impact: legacyImpact, // legacy 
       relevanceScore: item.relevanceScore, 
       explanation: `${item.portfolioRelevance} etki: ${item.whyShown ?? whyItMatters(item)}.`, 
       source: item.source, 
       url: item.url || item.sourceUrl, 
       relevanceType: item.portfolioRelevance, 
       sourceCount: item.sourceCount,
-      convictionScore,
+      convictionScore: confidenceScore, // legacy backward compat
       priorityScore,
       sourceDiversity,
-      diagnostics
+      diagnostics,
+      confidenceScore,
+      confidenceBadge,
+      sentiment,
+      catalystType,
+      impactScore: legacyImpactScore,
+      freshnessScore: freshness,
+      sentimentMagnitude
     } as PortfolioSignal;
-  }).filter((signal): signal is PortfolioSignal => signal !== null);
+  }).filter((signal): signal is PortfolioSignal => signal !== null)
+  .sort((a, b) => {
+    if (a.priorityScore !== b.priorityScore) return b.priorityScore - a.priorityScore;
+    if ((a.impactScore ?? 0) !== (b.impactScore ?? 0)) return (b.impactScore ?? 0) - (a.impactScore ?? 0);
+    if ((a.freshnessScore ?? 0) !== (b.freshnessScore ?? 0)) return (b.freshnessScore ?? 0) - (a.freshnessScore ?? 0);
+    const aDiv = a.diagnostics?.diversity ?? 0;
+    const bDiv = b.diagnostics?.diversity ?? 0;
+    if (aDiv !== bDiv) return bDiv - aDiv;
+    return (b.confidenceScore ?? 0) - (a.confidenceScore ?? 0);
+  });
 }
 
 export function generateVerdict(items: NewsItem[], markets: MarketTicker[]): NorthstarVerdict {

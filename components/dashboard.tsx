@@ -5,7 +5,7 @@ import { BellRing, Clock3, EyeOff, Filter, RefreshCw, ShieldCheck, Sparkles } fr
 import { brief, defaultSettings } from "@/lib/mock-data/data";
 import { filterAndScore } from "@/lib/filtering/score";
 import type { BriefGenerationResult, DailyBrief, NewsItem, UserSettings, IntelligenceState } from "@/types";
-import { Change, ImpactBadge, SectionHeader } from "@/components/ui";
+import { Change, ImpactBadge, SentimentBadge, ConfidenceBadge, CatalystBadge, SectionHeader } from "@/components/ui";
 
 function StateBadge({ value }: { value: IntelligenceState["value"] }) {
   const colors = {
@@ -117,7 +117,7 @@ export function Dashboard() {
   const visiblePortfolio = useMemo(() => {
     switch (portfolioFilter) {
       case "Signals Only": return portfolioSignals;
-      case "High Impact": return portfolioSignals.filter(s => s.impact === "High Risk" || s.impact === "High Conviction");
+      case "High Impact": return portfolioSignals.filter(s => (s.priorityScore && s.priorityScore >= 80) || (s.impactScore && s.impactScore >= 8) || s.impact === "High Risk" || s.impact === "High Conviction");
       case "No Signals": return []; // rendering handled separately
       case "All":
       default: return portfolioSignals;
@@ -126,7 +126,7 @@ export function Dashboard() {
 
   const activeSignalsCount = portfolioSignals.length;
   const noSignalsCount = activeWatchlist.length - new Set(portfolioSignals.map(s => s.ticker)).size;
-  const highImpactCount = portfolioSignals.filter(s => s.impact === "High Risk" || s.impact === "High Conviction").length;
+  const highImpactCount = portfolioSignals.filter(s => (s.priorityScore && s.priorityScore >= 80) || (s.impactScore && s.impactScore >= 8) || s.impact === "High Risk" || s.impact === "High Conviction").length;
   const visibleMarkets = activeBrief.markets.filter((ticker) => settings.cryptoEnabled || ticker.symbol !== "BTC");
   const byRegion = (region: NewsItem["region"]) => sortedNews.filter(n => n.region === region && n.classification !== "Ignore").slice(0, regionalLimit);
 
@@ -300,43 +300,45 @@ export function Dashboard() {
             <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
               {visiblePortfolio.map(s => (
                 <article key={`${s.ticker}-${s.headline}`} className="card p-5">
-                  <div className="flex items-start justify-between">
+                  <div className="flex items-start justify-between mb-3">
                     <span className="grid size-10 place-items-center rounded-xl bg-brand font-display font-bold text-accent">{s.ticker}</span>
-                    <ImpactBadge impact={s.impact} />
+                    <div className="flex flex-col items-end gap-1.5">
+                      <div className="text-[10px] font-bold text-brand uppercase tracking-wider flex gap-2">
+                        <span>PRIORITY: {s.priorityScore ?? 0}</span>
+                        <span>CONF: {s.confidenceScore ?? 0}</span>
+                      </div>
+                      {s.sentiment ? <SentimentBadge sentiment={s.sentiment} /> : <ImpactBadge impact={s.impact} />}
+                    </div>
                   </div>
-                  <h3 className="mt-4 text-sm font-bold">{s.headline}</h3>
+                  <div className="flex flex-wrap gap-1.5 mb-3">
+                    {s.confidenceBadge && <ConfidenceBadge confidence={s.confidenceBadge} />}
+                    {s.catalystType && s.catalystType !== "Other" && <CatalystBadge catalyst={s.catalystType} />}
+                  </div>
+                  <h3 className="text-sm font-bold">{s.headline}</h3>
                   <p className="mt-2 text-xs leading-relaxed text-muted">{s.explanation}</p>
                   
-                  <div className="mt-4 pt-3 flex flex-col gap-2">
-                    <div className="flex items-center justify-between">
-                      <span className="text-[10px] font-bold uppercase tracking-wider text-muted">Conviction</span>
-                      <span className="text-xs font-bold">{s.convictionScore}/100</span>
+                  {s.diagnostics && (
+                    <div className="mt-4 p-3 bg-paper rounded-lg border border-line text-[10px] text-muted font-mono leading-tight">
+                      <div className="grid grid-cols-2 gap-1 mb-2">
+                        <span>P: {s.diagnostics.priority ?? "-"} | C: {s.diagnostics.confidence ?? "-"}</span>
+                        <span>I: {s.diagnostics.impact ?? "-"} | S: {s.diagnostics.sentimentScore ?? "-"}</span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-1 mb-2">
+                        <span>R: {s.diagnostics.reliability ?? "-"} | D: {s.diagnostics.diversity ?? "-"}</span>
+                        <span>F: {s.diagnostics.freshness ?? "-"}</span>
+                      </div>
+                      <div className="text-brand/80">Match: {s.diagnostics.matchingReason ?? s.relevanceType ?? "Direct"}</div>
                     </div>
-                    {/* Visual bar for conviction score */}
-                    <div className="h-1.5 w-full bg-line rounded-full overflow-hidden">
-                      <div className={`h-full ${s.convictionScore >= 80 ? "bg-emerald-500" : s.convictionScore >= 60 ? "bg-amber-400" : "bg-rose-500"}`} style={{ width: `${s.convictionScore}%` }} />
-                    </div>
-                  </div>
+                  )}
 
                   <div className="mt-4 flex flex-col gap-2 border-t border-line pt-3">
                     <div className="flex items-center justify-between text-[10px] font-semibold text-muted">
-                      <span>{s.sourceDiversity}</span>
-                      <span>{s.relevanceType ?? "Direct"}</span>
+                      <span>{s.sourceDiversity || (s.sourceCount && s.sourceCount > 1 ? `${s.sourceCount} kaynak` : s.source)}</span>
+                      <span>{s.relevanceType ?? "Direct"} match</span>
                     </div>
                     <div className="text-[10px] font-semibold">
                       {s.url ? <a href={s.url} target="_blank" rel="noopener noreferrer" className="text-brand hover:underline">Kaynağı aç ↗</a> : <span className="text-muted opacity-50">Signal via external aggregator</span>}
                     </div>
-                    {s.diagnostics && (
-                      <div className="mt-2 grid grid-cols-2 sm:grid-cols-4 gap-2 text-[10px] text-muted bg-paper/50 p-2 rounded-md font-mono">
-                        <div><span className="opacity-70">Conviction:</span> <span className="font-bold text-brand">{s.convictionScore}</span></div>
-                        <div><span className="opacity-70">Priority:</span> <span className="font-bold">{s.priorityScore}</span></div>
-                        <div><span className="opacity-70">Impact:</span> <span>{s.diagnostics.impact}/10</span></div>
-                        <div><span className="opacity-70">Sentiment:</span> <span>{s.diagnostics.sentiment}/10</span></div>
-                        <div><span className="opacity-70">Diversity:</span> <span>{s.diagnostics.diversity}/10</span></div>
-                        <div><span className="opacity-70">Freshness:</span> <span>{s.diagnostics.freshness}/10</span></div>
-                        <div><span className="opacity-70">Reliability:</span> <span>{s.diagnostics.reliability}/10</span></div>
-                      </div>
-                    )}
                   </div>
                 </article>
               ))}

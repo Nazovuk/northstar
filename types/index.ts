@@ -43,6 +43,10 @@ export interface MarketTicker {
   change: number;
 }
 
+export type ConfidenceBadge = "Very High Confidence" | "High Confidence" | "Medium Confidence" | "Low Confidence";
+export type Sentiment = "Bullish" | "Moderately Bullish" | "Neutral" | "Moderately Bearish" | "Bearish";
+export type CatalystType = "Earnings" | "Guidance Raise" | "Guidance Cut" | "Analyst Upgrade" | "Analyst Downgrade" | "Insider Buy" | "Insider Sell" | "Contract Win" | "Contract Loss" | "Acquisition" | "Divestiture" | "AI Infrastructure" | "Regulatory" | "Legal" | "Product Launch" | "Partnership" | "Macro" | "Other";
+
 export interface PortfolioSignal {
   ticker: string;
   headline: string;
@@ -58,11 +62,22 @@ export interface PortfolioSignal {
   sourceDiversity: "Original Source" | "Multiple Sources" | "Independent Sources" | "Widespread Coverage";
   diagnostics: {
     impact: number;
-    sentiment: number;
+    sentimentScore: number;
     diversity: number;
     freshness: number;
     reliability: number;
+    priority: number;
+    confidence: number;
+    catalystType?: CatalystType;
+    matchingReason?: string;
   };
+  confidenceScore?: number;
+  confidenceBadge?: ConfidenceBadge;
+  sentiment?: Sentiment;
+  catalystType?: CatalystType;
+  impactScore?: number;
+  freshnessScore?: number;
+  sentimentMagnitude?: number;
 }
 
 export interface NorthstarVerdict {
