@@ -70,7 +70,6 @@ function cleanText(text: string): string {
   return decoded.replace(/<[^>]*>?/gm, "").trim();
 }
 
-import { WatchlistRegistry } from "@/types/watchlist";
 
 function normalizeItem(feed: GoogleFeed, raw: Awaited<ReturnType<typeof fetchRssFeed>>[number], index: number, settings: UserSettings): NewsItem {
   const title = cleanText(normalizeTitle(raw.title));
