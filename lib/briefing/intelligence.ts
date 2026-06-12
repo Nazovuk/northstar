@@ -115,7 +115,7 @@ export function generatePortfolioSignals(items: NewsItem[], settings: UserSettin
     else if (sourceDiversity === "Independent Sources") sdScore = 75;
     else if (sourceDiversity === "Multiple Sources") sdScore = 50;
 
-    let convictionScore = Math.round((dynamicImpact * 4) + (relScore * 3) + (sdScore * 2) + (freshness * 0.1) + variance);
+    let convictionScore = Math.round((dynamicImpact * 4) + (sentimentScore * 3) + (relScore * 1.5) + ((sdScore / 10) * 1.5) + variance);
     convictionScore = Math.max(0, Math.min(100, convictionScore));
 
     let impactScoreWeight = 50;
@@ -132,8 +132,15 @@ export function generatePortfolioSignals(items: NewsItem[], settings: UserSettin
       reliability: relScore
     };
 
-    console.log(`[Northstar Diagnostics] Ticker: ${ticker} | Headline: "${item.title.substring(0, 30)}..." | Conviction: ${convictionScore} | Priority: ${priorityScore}`);
-    console.log(`[Northstar Diagnostics] Breakdown => Impact: ${dynamicImpact}, Sentiment: ${sentimentScore}, Reliability: ${relScore}, Diversity: ${sdScore/10}, Freshness: ${freshness/10}`);
+    console.log(`Ticker: ${ticker}`);
+    console.log(`Conviction: ${convictionScore}`);
+    console.log(`Impact: ${dynamicImpact}`);
+    console.log(`Sentiment: ${sentimentScore}`);
+    console.log(`Freshness: ${freshness}`);
+    console.log(`Diversity: ${sdScore}`);
+    console.log(`Reliability: ${relScore}`);
+    console.log(`PriorityScore: ${priorityScore}`);
+    console.log(`--------------------------------------------------`);
 
     return { 
       ticker: ticker, 
