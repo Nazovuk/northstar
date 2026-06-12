@@ -30,7 +30,12 @@ function feeds(settings: UserSettings): GoogleFeed[] {
     const portfolioFeeds: GoogleFeed[] = settings.watchlist.map((ticker) => {
       const reg = WatchlistRegistry.find(w => w.ticker === ticker);
       const company = reg ? reg.companyName : ticker;
-      const query = `"${ticker} stock" OR "${company} stock" OR "${company} Inc" OR "NASDAQ ${ticker}" OR "NYSE ${ticker}" OR "${ticker} earnings" OR "${company} earnings" when:7d`;
+      let query: string;
+      if (reg) {
+        query = `"${ticker} stock" OR "${company} stock" OR "${company} Inc" OR "NASDAQ ${ticker}" OR "NYSE ${ticker}" OR "${ticker} earnings" OR "${company} earnings" when:7d`;
+      } else {
+        query = `"${ticker} stock" OR "${ticker} earnings" OR "${ticker} shares" OR "NASDAQ ${ticker}" OR "NYSE ${ticker}" when:7d`;
+      }
       return {
         id: `google-portfolio-${ticker}`,
         label: `Google News · ${ticker}`,

@@ -79,15 +79,5 @@ export const WatchlistRegistry: WatchlistEntry[] = [
     country: "USA",
     exchange: "NASDAQ",
     keywords: ["drones", "wireless", "industrial automation"]
-  },
-  {
-    ticker: "CELH",
-    companyName: "Celsius Holdings",
-    aliases: ["Celsius", "Celsius Holdings Inc"],
-    sector: "Consumer Goods",
-    industry: "Beverages",
-    country: "USA",
-    exchange: "NASDAQ",
-    keywords: ["energy drinks", "beverages", "fitness", "consumer"]
   }
 ];

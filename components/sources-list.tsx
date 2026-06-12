@@ -91,7 +91,12 @@ export function SourcesList({ initialSources }: { initialSources: SourceStatus[]
       } else if (matchedWatchlist.length > 0) {
         addWatchlist(matchedWatchlist[0].ticker);
       } else {
-        setWatchlistError(`'${watchlistQuery}' bulunamadı. Lütfen geçerli bir kod girin.`);
+        const uppercaseQ = watchlistQuery.trim().toUpperCase();
+        if (/^[A-Z0-9.\-]{1,10}$/.test(uppercaseQ)) {
+          addWatchlist(uppercaseQ);
+        } else {
+          setWatchlistError(`'${watchlistQuery}' geçerli bir borsa kodu değil.`);
+        }
       }
     }
   };
