@@ -37,29 +37,63 @@ function formatValue(symbol: string, value: number): string {
   return value.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 }
 
+// Secondary Provider: CoinGecko
+async function fetchCoinGeckoBTC(): Promise<{ price: number; change: number } | null> {
+  try {
+    const res = await fetch("https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd&include_24hr_change=true");
+    const json = await res.json();
+    if (json.bitcoin && json.bitcoin.usd) {
+      return { price: json.bitcoin.usd, change: json.bitcoin.usd_24h_change || null };
+    }
+    return null;
+  } catch (e) {
+    return null;
+  }
+}
+
+// Secondary Provider: Frankfurter
+async function fetchFrankfurterFX(): Promise<Record<string, number> | null> {
+  try {
+    const res = await fetch("https://api.frankfurter.dev/v1/latest?base=USD&symbols=TRY,GBP,EUR");
+    const json = await res.json();
+    if (json && json.rates) {
+      return {
+        "GBPUSD=X": json.rates.GBP ? 1 / json.rates.GBP : 0, // Invert because it's GBP/USD
+        "EURUSD=X": json.rates.EUR ? 1 / json.rates.EUR : 0, // Invert because it's EUR/USD
+        "USDTRY=X": json.rates.TRY || 0
+      };
+    }
+    return null;
+  } catch (e) {
+    return null;
+  }
+}
+
 export async function fetchMarketPulse(): Promise<MarketItem[]> {
   const now = Date.now();
-
+  
+  // Try Yahoo Finance first
+  let yahooResults: any[] = [];
   try {
-    const results = (await yahooFinance.quote(TARGET_SYMBOLS as any)) as any[];
-    
-    const markets: MarketItem[] = TARGET_SYMBOLS.map((symbol) => {
-      const quote = results.find((r: any) => r.symbol === symbol);
-      if (!quote || quote.regularMarketPrice === undefined || quote.regularMarketPrice === null) {
-        return {
-          symbol,
-          name: SYMBOL_NAMES[symbol],
-          value: "Unavailable",
-          change: null,
-          source: "Source error",
-          updatedAt: new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" }),
-          status: "unavailable",
-        };
-      }
+    yahooResults = (await yahooFinance.quote(TARGET_SYMBOLS as any)) as any[];
+  } catch (error) {
+    console.error("Yahoo Finance fetch failed:", error);
+  }
 
+  // Fetch secondary providers
+  const [cgBtc, fxRates] = await Promise.all([
+    fetchCoinGeckoBTC(),
+    fetchFrankfurterFX()
+  ]);
+
+  const timestampString = new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
+
+  const markets: MarketItem[] = TARGET_SYMBOLS.map((symbol) => {
+    // 1. Check Yahoo Finance
+    const quote = yahooResults.find((r: any) => r.symbol === symbol);
+    if (quote && quote.regularMarketPrice !== undefined && quote.regularMarketPrice !== null) {
       const rawChange = quote.regularMarketChangePercent;
       const change = typeof rawChange === "number" ? Number(rawChange.toFixed(2)) : null;
-
       const dateObj = quote.regularMarketTime instanceof Date ? quote.regularMarketTime : new Date();
 
       return {
@@ -71,29 +105,57 @@ export async function fetchMarketPulse(): Promise<MarketItem[]> {
         updatedAt: dateObj.toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" }),
         status: "live",
       };
-    });
+    }
 
-    cache = { data: markets, timestamp: now };
-    return markets;
+    // 2. Check Fallbacks if Yahoo failed
+    if (symbol === "BTC-USD" && cgBtc) {
+      return {
+        symbol,
+        name: SYMBOL_NAMES[symbol],
+        value: formatValue(symbol, cgBtc.price),
+        change: cgBtc.change ? Number(cgBtc.change.toFixed(2)) : null,
+        source: "CoinGecko",
+        updatedAt: timestampString,
+        status: "live",
+      };
+    }
 
-  } catch (error) {
+    if (fxRates && (symbol === "GBPUSD=X" || symbol === "EURUSD=X" || symbol === "USDTRY=X")) {
+      const rate = fxRates[symbol];
+      if (rate) {
+        return {
+          symbol,
+          name: SYMBOL_NAMES[symbol],
+          value: formatValue(symbol, rate),
+          change: null, // Frankfurter doesn't provide 24h change easily
+          source: "Frankfurter API",
+          updatedAt: timestampString,
+          status: "live",
+        };
+      }
+    }
+
+    // 3. Unavailable / Stale Cache
     if (cache) {
-      const isStale = now - cache.timestamp > CACHE_TTL_MS;
-      return cache.data.map((item) => ({
-        ...item,
-        status: isStale && item.status !== "unavailable" ? "stale" : item.status,
-      }));
+      const cachedItem = cache.data.find(c => c.symbol === symbol);
+      if (cachedItem && cachedItem.status !== "unavailable") {
+        const isStale = now - cache.timestamp > CACHE_TTL_MS;
+        return { ...cachedItem, status: isStale ? "stale" : cachedItem.status };
+      }
     }
 
     // Completely unavailable
-    return TARGET_SYMBOLS.map((symbol) => ({
+    return {
       symbol,
       name: SYMBOL_NAMES[symbol],
       value: "Unavailable",
       change: null,
       source: "Source error",
-      updatedAt: new Date().toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" }),
+      updatedAt: timestampString,
       status: "unavailable",
-    }));
-  }
+    };
+  });
+
+  cache = { data: markets, timestamp: now };
+  return markets;
 }
