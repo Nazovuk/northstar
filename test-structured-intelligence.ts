@@ -39,7 +39,7 @@ const mockNews: NewsItem[] = [
     urgencyScore: 6,
     sourceReliabilityScore: 8, // Reliability boost = 8 * 1.5 = 12
     noiseScore: 1,
-    portfolioRelevance: "Indirect", // Sector matched
+    portfolioRelevance: "Sector", // Sector matched
     relatedTickers: [],
     finalScore: 80
   },
@@ -59,7 +59,7 @@ const mockNews: NewsItem[] = [
     urgencyScore: 2,
     sourceReliabilityScore: 6, // Reliability boost = 6 * 1.5 = 9, base=50 (but it's not macro, sector, or portfolio, so base=0 -> suppress)
     noiseScore: 80,
-    portfolioRelevance: "None",
+    portfolioRelevance: "Noise",
     relatedTickers: [],
     finalScore: 30
   }

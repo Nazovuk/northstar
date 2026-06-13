@@ -371,7 +371,7 @@ export function generateStructuredIntelligence(
 
     let portfolioImpact: "Direct" | "Indirect" | "None" = "None";
     const isPortfolioMatched = item.portfolioRelevance === "Direct" || settings.watchlist.some(t => item.relatedTickers?.includes(t) || item.title.includes(t));
-    const isSectorMatched = item.portfolioRelevance === "Indirect" || item.category === "Sector" || item.category === "AI" || item.category === "Technology";
+    const isSectorMatched = item.portfolioRelevance === "Sector" || item.category === "Sector" || item.category === "AI" || item.category === "Technology";
     const isMacroMatched = item.category === "Macro" || item.category === "Geopolitics";
     
     if (isPortfolioMatched) {

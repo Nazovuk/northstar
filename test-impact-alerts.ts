@@ -1,5 +1,5 @@
-import { generatePortfolioImpactAlerts } from "./lib/briefing/intelligence.ts";
-import { NewsItem, UserSettings } from "./types/index.ts";
+import { generatePortfolioImpactAlerts } from "./lib/briefing/intelligence;
+import { NewsItem, UserSettings } from "./types/index;
 
 const mockNews: NewsItem[] = [
   // Case A: Direct Critical Alert (relevance: 100, strength: Critical)
