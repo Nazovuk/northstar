@@ -1,6 +1,6 @@
 import { applyPortfolioRelevance } from "@/lib/filtering/portfolio";
 import { deduplicateNews, filterAndScore, isClickbait } from "@/lib/filtering/score";
-import { generatePortfolioSignals, generateSummary, generateVerdict, generateNarrativeBrief } from "@/lib/briefing/intelligence";
+import { generatePortfolioSignals, generateSummary, generateVerdict, generateStructuredIntelligence } from "@/lib/briefing/intelligence";
 import { fetchMarketPulse } from "@/lib/sources/marketData";
 import { brief as mockBrief, defaultSettings } from "@/lib/mock-data/data";
 import { fetchGoogleNews } from "@/lib/sources/googleNewsRss";
@@ -75,6 +75,7 @@ export async function generateDailyBrief(options?: { mode?: DataMode; settings?:
   const generatedAt = new Date().toISOString();
   const summary = generateSummary(kept, Math.min(7, settings.density === "Minimal" ? 3 : settings.density === "Detailed" ? 7 : 5));
   const portfolioSignals = settings.portfolioEnabled ? generatePortfolioSignals(kept, settings, mode === "mock" ? mockBrief.portfolioSignals : []) : [];
+  const portfolioImpactAlerts = settings.portfolioEnabled ? import("@/lib/briefing/intelligence").then(m => m.generatePortfolioImpactAlerts(kept, settings)) : [];
   
   if (process.env.NODE_ENV === "development") {
     console.log("[Northstar Debug] Watchlist Received:", settings.watchlist);
@@ -82,11 +83,13 @@ export async function generateDailyBrief(options?: { mode?: DataMode; settings?:
     console.log("[Northstar Debug] Portfolio Signal Count:", portfolioSignals.length);
   }
 
-  const narrativeBrief = generateNarrativeBrief(kept, settings);
+  const structuredIntelligence = generateStructuredIntelligence(kept, settings);
   const liveMarkets = await fetchMarketPulse();
   const duplicatesCollapsed = settingsApplied.length - deduplicated.length;
   const clickbaitIgnored = scored.filter((item) => isClickbait(item) && item.classification === "Ignore").length;
   const lowValueIgnored = scored.filter((item) => !isClickbait(item) && item.classification === "Ignore").length;
+
+  const resolvedAlerts = await Promise.resolve(portfolioImpactAlerts);
 
   return {
     mode,
@@ -97,9 +100,10 @@ export async function generateDailyBrief(options?: { mode?: DataMode; settings?:
       ...mockBrief,
       generatedAt,
       summary: summary.length ? summary : [{ whatHappened: "No material signal detected.", whyItMatters: "Market conditions are quiet.", portfolioImpact: "Neutral" }],
-      narrativeBrief,
+      structuredIntelligence,
       news: scored,
       portfolioSignals,
+      portfolioImpactAlerts: resolvedAlerts,
       markets: settings.cryptoEnabled ? liveMarkets : liveMarkets.filter((ticker) => ticker.symbol !== "BTC-USD"),
       events: mockBrief.events.filter((event) =>
         ["UK", "USA", "Türkiye"].includes(event.country) ||

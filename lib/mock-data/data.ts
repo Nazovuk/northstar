@@ -55,6 +55,22 @@ export const brief: DailyBrief = {
     world: { text: "Piyasa açısından ana sinyal, Fed yetkililerinin sabır mesajını koruması. Enflasyonda kalıcı düşüş görülmeden faiz indirimi için acele edilmeyecek. Ayrıca yapay zekâ altyapı harcamaları hız kesmiyor konusu da yakından izleniyor.", sources: [] },
     crypto: { text: "Kripto varlıklar tarafında ana odak, Bitcoin fiyatlamasındaki hareketlilik. Piyasada risk iştahının belirleyicisi olmaya devam ediyor.", sources: [] },
   },
+  structuredIntelligence: [
+    {
+      id: "portfolio-markets",
+      title: "Portföy & Piyasalar",
+      items: [
+        {
+          id: "n6",
+          signal: "Yapay zekâ altyapı harcamaları hız kesmiyor",
+          whyItMatters: "Büyük bulut sağlayıcıların yatırım planları çip ve sunucu tedarik zincirini destekliyor.",
+          portfolioImpact: "Direct",
+          watchNext: "Fiyat hareketleri ve kurum raporları.",
+          confidence: 85,
+        }
+      ]
+    }
+  ],
   intelligenceStates: [
     { id: "risk", label: "Risk Appetite", value: "Neutral" },
     { id: "ai", label: "AI Infrastructure", value: "Positive" },

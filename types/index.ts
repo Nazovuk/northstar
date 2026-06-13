@@ -137,6 +137,27 @@ export interface IntelligenceState {
   value: "Positive" | "Healthy" | "Neutral" | "Elevated" | "Negative" | "Rising";
 }
 
+export type ImpactDirection = "Positive" | "Negative" | "Neutral";
+export type ImpactStrength = "Low" | "Medium" | "High" | "Critical";
+export type TimeHorizon = "Immediate" | "Short Term" | "Medium Term" | "Long Term";
+export type ImpactType = "Earnings" | "Macro" | "Regulatory" | "Geopolitical" | "Sector" | "Supply Chain" | "Competitive" | "Capital Markets";
+
+export interface PortfolioImpactAlert {
+  id: string;
+  ticker: string;
+  priority: "HIGH" | "CRITICAL";
+  whatHappened: string;
+  whyItMatters: string;
+  portfolioImpact: string;
+  whatToWatchNext: string;
+  confidence: number;
+  impactDirection: ImpactDirection;
+  impactStrength: ImpactStrength;
+  impactType: ImpactType;
+  timeHorizon: TimeHorizon;
+  score: number;
+}
+
 export interface DailyBrief {
   id: string;
   date: string;
@@ -144,6 +165,7 @@ export interface DailyBrief {
   summary: Array<{ whatHappened: string; whyItMatters: string; portfolioImpact: string; sources?: Array<{ name: string; url?: string }> }>;
   markets: MarketItem[];
   portfolioSignals: PortfolioSignal[];
+  portfolioImpactAlerts?: PortfolioImpactAlert[];
   news: NewsItem[];
   events: EconomicEvent[];
   stats: { scanned: number; kept: number; ignored: number; mustKnow: number };
@@ -152,6 +174,7 @@ export interface DailyBrief {
   verdict?: NorthstarVerdict;
   intelligenceStates?: IntelligenceState[];
   noiseSummary?: NoiseSummary;
+  // Deprecated: replaced by structuredIntelligence
   narrativeBrief?: {
     portfolioMarkets: { text: string; sources: Array<{ name: string; url?: string }> };
     turkey: { text: string; sources: Array<{ name: string; url?: string }> };
@@ -160,6 +183,7 @@ export interface DailyBrief {
     sport?: { text: string; sources: Array<{ name: string; url?: string }> };
     crypto?: { text: string; sources: Array<{ name: string; url?: string }> };
   };
+  structuredIntelligence?: StructuredIntelligenceSection[];
 }
 
 export interface SourceConfig {
@@ -205,4 +229,20 @@ export interface BriefGenerationResult {
   rawCount: number;
   filteredCount: number;
   mode: DataMode;
+}
+
+export interface StructuredIntelligenceItem {
+  id: string;
+  signal: string;
+  whyItMatters: string;
+  portfolioImpact: "Direct" | "Indirect" | "None";
+  watchNext: string;
+  confidence: number;
+  sources?: Array<{ name: string; url?: string }>;
+}
+
+export interface StructuredIntelligenceSection {
+  id: string;
+  title: string;
+  items: StructuredIntelligenceItem[];
 }

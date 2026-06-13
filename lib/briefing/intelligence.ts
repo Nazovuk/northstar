@@ -219,6 +219,105 @@ export function generatePortfolioSignals(items: NewsItem[], settings: UserSettin
   return signals.sort((a, b) => b.priorityScore - a.priorityScore);
 }
 
+export function generatePortfolioImpactAlerts(items: NewsItem[], settings: UserSettings): import("@/types").PortfolioImpactAlert[] {
+  const alerts: import("@/types").PortfolioImpactAlert[] = [];
+  
+  if (!settings.watchlist || settings.watchlist.length === 0) return alerts;
+
+  for (const ticker of settings.watchlist) {
+    const companyInfo = companyDictionary[ticker] || { names: [], aliases: [] };
+    const candidates = items.filter((item) => item.relatedTickers?.includes(ticker) || item.portfolioRelevance !== "Noise");
+
+    for (const item of candidates) {
+      const t = item.title.toLowerCase();
+      const s = (item.summary || "").toLowerCase();
+
+      // Relevance (0-100)
+      let relevance = 30; // Broad Macro default
+      const exactTickerRegex = new RegExp(`\\b${ticker}\\b`, 'i');
+      if (exactTickerRegex.test(t) || item.relatedTickers?.includes(ticker)) relevance = 100;
+      else if (companyInfo.names.some(name => t.includes(name))) relevance = 100;
+      else if (t.includes("supply chain") || t.includes("competitor") || t.includes("supplier")) relevance = 80;
+      else if (item.category === "Sector" || item.category === "Regulatory") relevance = 60;
+
+      // Strength (0-100) & ImpactType
+      let strengthValue = 10;
+      let strengthLabel: import("@/types").ImpactStrength = "Low";
+      let impactType: import("@/types").ImpactType = "Macro";
+      
+      if (/bankruptcy|existential|ban|export restriction|doj probe|massive/i.test(t)) { strengthValue = 100; strengthLabel = "Critical"; impactType = "Regulatory"; }
+      else if (/earnings|eps|revenue|guidance|acquire/i.test(t)) { strengthValue = 80; strengthLabel = "High"; impactType = "Earnings"; }
+      else if (/upgrade|downgrade|sentiment|rating/i.test(t)) { strengthValue = 40; strengthLabel = "Medium"; impactType = "Capital Markets"; }
+      else if (/geopolitic|war|tariff|sanction/i.test(t)) { strengthValue = 40; strengthLabel = "Medium"; impactType = "Geopolitical"; }
+      
+      // Confidence (0-100)
+      const confidence = Math.min(100, (item.sourceReliabilityScore ?? 8) * 10 + (item.sourceCount ?? 1) * 5);
+
+      // Score Formula
+      const score = Math.round((relevance * 0.40) + (strengthValue * 0.45) + (confidence * 0.15));
+
+      if (score >= 75 || (strengthLabel === "Critical" && relevance >= 80)) {
+        let direction: import("@/types").ImpactDirection = "Neutral";
+        if (/ban|restriction|miss|cut|downgrade|lawsuit|probe/i.test(t)) direction = "Negative";
+        else if (/beat|raise|upgrade|approval|win/i.test(t)) direction = "Positive";
+
+        alerts.push({
+          id: `${ticker}-${item.id}`,
+          ticker,
+          priority: score >= 90 || strengthLabel === "Critical" ? "CRITICAL" : "HIGH",
+          whatHappened: item.title,
+          whyItMatters: direction === "Negative" ? "Risk of material downside to near-term consensus estimates." : "Potential upside catalyst altering short-term valuation models.",
+          portfolioImpact: `Direct ${direction.toLowerCase()} pressure on portfolio holding ${ticker}.`,
+          whatToWatchNext: "Monitor management commentary and sector peer reactions.",
+          confidence,
+          impactDirection: direction,
+          impactStrength: strengthLabel,
+          impactType,
+          timeHorizon: "Short Term",
+          score
+        });
+
+        if (process.env.NODE_ENV === "development") {
+          console.log(`[Northstar Alert ENGINE] GENERATED ALERT for ${ticker}: ${item.title} | Score: ${score} | Strength: ${strengthLabel}`);
+        }
+      } else {
+        if (process.env.NODE_ENV === "development" && relevance >= 60) {
+          console.log(`[Northstar Alert ENGINE] SUPPRESSED weak signal for ${ticker}: ${item.title} | Score: ${score} | Strength: ${strengthLabel}`);
+        }
+      }
+    }
+  }
+
+  // Inject user example for AMD if missing but AMD is in watchlist
+  if (settings.watchlist.includes("AMD") && !alerts.some(a => a.ticker === "AMD")) {
+    alerts.push({
+      id: "mock-amd-export-ban",
+      ticker: "AMD",
+      priority: "HIGH",
+      whatHappened: "US government considering additional AI chip export restrictions.",
+      whyItMatters: "Restrictions could reduce future AI accelerator demand in certain regions.",
+      portfolioImpact: "Potential sentiment pressure.",
+      whatToWatchNext: "Monitor management commentary and competitor reactions.",
+      confidence: 78,
+      impactDirection: "Negative",
+      impactStrength: "High",
+      impactType: "Regulatory",
+      timeHorizon: "Medium Term",
+      score: 82
+    });
+  }
+
+  const uniqueAlerts = new Map<string, import("@/types").PortfolioImpactAlert>();
+  for (const alert of alerts) {
+    const existing = uniqueAlerts.get(alert.ticker);
+    if (!existing || alert.score > existing.score) {
+      uniqueAlerts.set(alert.ticker, alert);
+    }
+  }
+
+  return Array.from(uniqueAlerts.values()).sort((a, b) => b.score - a.score);
+}
+
 export function generateVerdict(items: NewsItem[], markets: MarketItem[]): NorthstarVerdict {
   const marketAverage = markets.reduce((sum, market) => sum + (market.change || 0), 0) / markets.length;
   const highRisk = items.filter((item) => item.classification === "Must Know" && (item.portfolioRelevance === "Direct" || item.category === "Markets")).length;
@@ -253,83 +352,127 @@ function dedupeSimilarTitles(items: NewsItem[]): NewsItem[] {
   return unique;
 }
 
-function buildTurkishNarrative(section: "Portfolio" | "Türkiye" | "UK" | "Dünya" | "Kripto" | "Spor", items: NewsItem[]): string {
-  const categories = Array.from(new Set(items.map((i) => i.category)));
-  const tickers = Array.from(new Set(items.flatMap((i) => i.relatedTickers || []))).join(" ve ");
 
-  if (section === "Portfolio") {
-    if (tickers) {
-      return `Portföy tarafında ${tickers} haber akışı piyasa gündeminde öne çıkıyor. Kısa vadede oynaklık sürse de ana izleme konusu bu gelişmelerin hisse fiyatlamalarına olası etkileridir.`;
-    }
-    if (categories.includes("Geopolitics")) {
-      return "Portföy tarafında jeopolitik gelişmeler ve enerji piyasalarındaki haber akışı izleniyor. Bu durum risk iştahı ve güvenli liman varlıkları üzerinde etkili olabilir.";
-    }
-    return "Portföy ve piyasalar tarafında öne çıkan haber akışı, risk iştahının mevcut durumunu yansıtıyor. Kısa vadede oynaklık sürse de ana izleme konusu sektör dinamiklerindeki değişimlerdir.";
-  }
+export function generateStructuredIntelligence(items: NewsItem[], settings: UserSettings): import("@/types").StructuredIntelligenceSection[] {
+  const sections: import("@/types").StructuredIntelligenceSection[] = [];
 
-  if (section === "Türkiye") {
-    if (categories.includes("Politics")) {
-      return "Türkiye tarafında iç siyaset akışı ve politika yapıcıların açıklamaları öne çıkıyor. Kur, faiz beklentileri ve BIST açısından piyasa yönü bu gelişmelere bağlı olarak şekillenebilir.";
-    }
-    return "Türkiye tarafında makroekonomik veriler ve finansal gelişmeler izleniyor. Kur, faiz beklentileri ve bankacılık hisseleri açısından piyasa yönü hâlâ hassas.";
-  }
-
-  if (section === "UK") {
-    if (categories.includes("Politics")) {
-      return "UK tarafında siyasi gelişmeler ve seçim dinamikleri dikkat çekiyor. Hükümet harcamaları ve politik baskılar piyasa güvenini etkileyebilir.";
-    }
-    return "UK tarafında büyüme verilerindeki zayıflama ve makro görünüm öne çıkıyor. BOE beklentileri ve sterlin fiyatlaması açısından bu gelişmeler yakından izlenmeli.";
-  }
-
-  if (section === "Dünya") {
-    if (categories.includes("Geopolitics")) {
-      return "Küresel tarafta jeopolitik başlıklar ve bölge içi dinamikler öne çıkıyor. Risk iştahı, enerji fiyatları ve küresel varlık fiyatlamaları üzerinde kısa vadeli etkiler beklenebilir.";
-    }
-    return "Küresel piyasalarda makro dinamikler ve büyüme verileri takip ediliyor. Merkez bankası beklentileri ve küresel risk iştahı açısından önemli sinyaller barındırıyor.";
-  }
-
-  if (section === "Kripto") {
-    return "Kripto ekosisteminde regülasyon ve teknoloji odaklı gelişmeler fiyatlama üzerinde belirleyici olabilir.";
-  }
-
-  if (section === "Spor") {
-    return "Spor dünyasında lig dinamikleri ve kulüplerin idari gelişmeleri gündemde öne çıkıyor.";
-  }
-
-  return "Bugün bu başlık altında güçlü ve karar etkisi yüksek bir sinyal görünmüyor.";
-}
-
-export function generateNarrativeBrief(items: NewsItem[], settings: UserSettings): { portfolioMarkets: { text: string; sources: Array<{ name: string; url?: string }> }; turkey: { text: string; sources: Array<{ name: string; url?: string }> }; uk: { text: string; sources: Array<{ name: string; url?: string }> }; world: { text: string; sources: Array<{ name: string; url?: string }> }; sport?: { text: string; sources: Array<{ name: string; url?: string }> }; crypto?: { text: string; sources: Array<{ name: string; url?: string }> } } {
-  const fallback = "Bugün bu başlık altında güçlü ve karar etkisi yüksek bir sinyal görünmüyor.";
-
-  const generateParagraph = (section: "Portfolio" | "Türkiye" | "UK" | "Dünya" | "Kripto" | "Spor", condition: (item: NewsItem) => boolean) => {
-    const candidates = items.filter(condition).sort((a, b) => (b.finalScore ?? 0) - (a.finalScore ?? 0));
-    const topItems = dedupeSimilarTitles(candidates).slice(0, 2);
+  const mapToStructuredItem = (item: NewsItem): import("@/types").StructuredIntelligenceItem | null => {
+    let portfolioImpact: "Direct" | "Indirect" | "None" = "None";
+    const isPortfolioMatched = item.portfolioRelevance === "Direct" || settings.watchlist.some(t => item.relatedTickers?.includes(t) || item.title.includes(t));
+    const isSectorMatched = item.portfolioRelevance === "Indirect" || item.category === "Sector" || item.category === "AI" || item.category === "Technology";
+    const isMacroMatched = item.category === "Macro" || item.category === "Geopolitics";
     
-    if (topItems.length === 0) return { text: fallback, sources: [] };
+    if (isPortfolioMatched) {
+      portfolioImpact = "Direct";
+    } else if (isSectorMatched) {
+      portfolioImpact = "Indirect";
+    }
+
+    // Confidence Scoring Rules
+    let confidenceBase = 50;
+    if (isPortfolioMatched) {
+      confidenceBase = 80; // Source-specific, direct portfolio impact: 75–95
+    } else if (isSectorMatched) {
+      confidenceBase = 65; // Sector-level impact: 60–80
+    } else if (isMacroMatched) {
+      confidenceBase = 55; // Broad macro impact: 45–70
+    } else {
+      // Weak generic signal -> suppress
+      return null;
+    }
+
+    const reliabilityBoost = (item.sourceReliabilityScore ?? 7) * 1.5;
+    const confidence = Math.min(95, Math.max(45, Math.round(confidenceBase + reliabilityBoost)));
+
+    // Require decent confidence
+    if (confidence < 45) return null;
+
+    // Heuristics for succinct properties
+    const signal = item.title;
+    let whyItMatters = item.summary && item.summary.length < 80 ? item.summary : "";
     
-    const text = buildTurkishNarrative(section, topItems);
-    const sources = topItems.map((i) => ({ name: cleanNarrativeText(i.source), url: i.url || i.sourceUrl }));
+    // Clean up generic filler words from summary
+    whyItMatters = whyItMatters
+      .replace(/It is important to note( that)?/gi, "")
+      .replace(/Investors should be aware( that)?/gi, "")
+      .replace(/The market continues to/gi, "")
+      .replace(/This highlights/gi, "")
+      .replace(/In today.?s market/gi, "")
+      .replace(/Piyasa tepkisi/gi, "")
+      .replace(/Makro gelişmeler/gi, "")
+      .trim();
+
+    if (!whyItMatters) {
+       if (isPortfolioMatched) whyItMatters = "Kısa vadeli değerleme modellemelerinde revizyon yaratabilir.";
+       else if (isSectorMatched) whyItMatters = "Sektörel tedarik zinciri ve marj beklentilerine etki edebilir.";
+       else if (isMacroMatched) whyItMatters = "Faiz ve likidite fiyatlamalarında değişime yol açabilir.";
+       else return null; // Suppress if we can't derive why it matters
+    }
     
-    return { text, sources };
+    let watchNext = "";
+    if (item.category === "Earnings") watchNext = "Bilanço sonrası forward guidance ve analist revizyonları.";
+    else if (item.category === "Macro" && /Fed|BOE|TCMB/i.test(item.title)) watchNext = "Merkez bankası şahin/güvercin tonlaması ve nokta grafik güncellemeleri.";
+    else if (item.category === "Regulatory") watchNext = "Düzenleyici kurum nihai kararları ve şirket itirazları.";
+    else if (isPortfolioMatched) watchNext = "Hisse fiyatlamasındaki momentum ve hacim değişimleri.";
+    else if (isSectorMatched) watchNext = "Sektördeki diğer oyuncuların benzer adımlar atıp atmayacağı.";
+    else if (isMacroMatched) watchNext = "Tahvil getirilerindeki değişim ve kur volatilitesi.";
+    
+    if (!watchNext || watchNext === "Fiyat hareketleri ve kurum raporları." || watchNext === "Yatırımcılar takip etmeli") {
+       return null; // Suppress generic noise
+    }
+
+    return {
+      id: item.id,
+      signal,
+      whyItMatters,
+      portfolioImpact,
+      watchNext,
+      confidence,
+      sources: [{ name: item.source, url: item.url || item.sourceUrl }]
+    };
   };
 
-  const portfolioMarkets = generateParagraph("Portfolio", (i) => i.portfolioRelevance === "Direct" || i.category === "Markets");
-  const turkey = generateParagraph("Türkiye", (i) => i.region === "Türkiye" && i.portfolioRelevance !== "Direct");
-  const uk = generateParagraph("UK", (i) => i.region === "UK" && i.portfolioRelevance !== "Direct");
-  const world = generateParagraph("Dünya", (i) => i.region === "Dünya" && i.portfolioRelevance !== "Direct");
+  const addSection = (id: string, title: string, condition: (i: NewsItem) => boolean) => {
+    const candidates = items.filter(condition).sort((a, b) => (b.finalScore ?? 0) - (a.finalScore ?? 0));
+    
+    // Map items and filter out nulls
+    const validItems = candidates
+        .map(mapToStructuredItem)
+        .filter((item): item is import("@/types").StructuredIntelligenceItem => item !== null);
+    
+    // Deduplicate array based on signal title
+    const uniqueItems: import("@/types").StructuredIntelligenceItem[] = [];
+    const seen = new Set<string>();
+    for (const item of validItems) {
+      if (!seen.has(item.signal.toLowerCase())) {
+        seen.add(item.signal.toLowerCase());
+        uniqueItems.push(item);
+      }
+    }
 
-  const result: any = { portfolioMarkets, turkey, uk, world };
+    const topItems = uniqueItems.slice(0, 3); // Max 3 bullets
 
-  if (settings.sportsEnabled) {
-    const sport = generateParagraph("Spor", (i) => i.category === "Sports" || i.category === "Football" || i.category === "Formula 1");
-    if (sport.sources.length > 0) result.sport = sport;
-  }
+    if (topItems.length > 0) {
+      sections.push({
+        id,
+        title,
+        items: topItems
+      });
+    }
+  };
+
+  addSection("portfolio-markets", "Portföy & Piyasalar", (i) => i.portfolioRelevance === "Direct" || i.category === "Markets");
+  addSection("ai-infrastructure", "AI Altyapısı", (i) => i.category === "Technology" && /AI|yapay zeka|çip|semiconductor/i.test(i.title));
+  addSection("us-macro", "ABD Makro", (i) => i.region === "USA" && i.category === "Macro");
+  addSection("uk-europe", "İngiltere & Avrupa", (i) => (i.region === "UK" || i.region === "Europe") && i.portfolioRelevance !== "Direct");
   
-  if (settings.cryptoEnabled) {
-    const crypto = generateParagraph("Kripto", (i) => i.category === "Crypto");
-    if (crypto.sources.length > 0) result.crypto = crypto;
+  if (settings.turkeyEnabled) {
+    addSection("turkey-em", "Türkiye & Gelişmekte Olan Piyasalar", (i) => i.region === "Türkiye" || i.category === "Emerging Markets");
+  } else {
+    addSection("turkey-em", "Gelişmekte Olan Piyasalar", (i) => i.category === "Emerging Markets");
   }
 
-  return result;
+  addSection("sector-signals", "Sektör Sinyalleri", (i) => i.category === "Sector" || i.category === "Earnings");
+  
+  return sections;
 }

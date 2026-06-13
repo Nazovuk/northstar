@@ -6,6 +6,8 @@ import { brief, defaultSettings } from "@/lib/mock-data/data";
 import { filterAndScore } from "@/lib/filtering/score";
 import type { BriefGenerationResult, DailyBrief, NewsItem, UserSettings, IntelligenceState } from "@/types";
 import { Change, ImpactBadge, SentimentBadge, ConfidenceBadge, CatalystBadge, SignalStrengthBadge, SectionHeader } from "@/components/ui";
+import { PortfolioImpactAlerts } from "@/components/portfolio-impact";
+import { StructuredIntelligenceBrief } from "./structured-intelligence";
 
 function StateBadge({ value }: { value: IntelligenceState["value"] }) {
   const colors = {
@@ -24,23 +26,7 @@ function NewsList({ items, detailed }: { items: NewsItem[]; detailed: boolean })
   return <div className="divide-y divide-line">{items.map((item) => <article key={item.id} className="group py-4 first:pt-0 last:pb-0"><div className="mb-2 flex flex-wrap items-center gap-2"><span className={`rounded-full px-2 py-1 text-[9px] font-bold uppercase tracking-wide ${item.classification === "Must Know" ? "bg-brand text-white" : "bg-paper text-muted"}`}>{item.classification}</span><span className="rounded-full border border-line px-2 py-1 text-[9px] font-bold text-muted">{item.finalScore} puan</span>{(item.sourceCount ?? 1) > 1 && <span className="rounded-full bg-accent/40 px-2 py-1 text-[9px] font-bold text-brand">{item.sourceCount} kaynak</span>}</div><h3 className="text-sm font-bold leading-snug group-hover:text-brand">{item.title}</h3>{detailed && <p className="mt-1.5 text-xs leading-relaxed text-muted">{item.summary}</p>}<details className="mt-2 text-[10px] text-muted"><summary className="cursor-pointer font-bold text-brand/75">Neden gösteriliyor?</summary><p className="mt-2 leading-relaxed">{item.whyShown}</p><p className="mt-1 font-semibold">Eşleşme: {item.matchedInterests?.join(" · ")}</p><p className="mt-1 font-semibold">Kaynak güveni: {item.sourceReliabilityScore}/10 · {item.sourceTier ?? "unknown"} · {item.sourceCount ?? 1} kaynak</p></details><p className="mt-2 text-[9px] font-semibold uppercase tracking-wide text-muted">{item.publishedAt} · {item.sourceUrl ? <a href={item.sourceUrl} target="_blank" rel="noopener noreferrer" className="hover:text-brand hover:underline">{item.source}</a> : <span className="opacity-50">Fallback data</span>}</p></article>)}</div>;
 }
 
-function NarrativeSection({ title, data }: { title: string; data: { text: string; sources: Array<{ name: string; url?: string }> } }) {
-  if (!data) return null;
-  return (
-    <div className="mb-6">
-      <h4 className="text-[10px] font-bold uppercase tracking-widest text-[#B8860B] mb-2">{title}</h4>
-      <p className="text-sm leading-relaxed text-stone-700">{data.text}</p>
-      {data.sources && data.sources.length > 0 && (
-        <p className="mt-2 text-[10px] text-muted">Kaynaklar: {data.sources.map((s, idx) => (
-          <span key={idx}>
-            {s.url ? <a href={s.url} target="_blank" rel="noopener noreferrer" className="hover:text-brand hover:underline">{s.name}</a> : <span className="opacity-50">Fallback data</span>}
-            {idx < data.sources.length - 1 ? ", " : ""}
-          </span>
-        ))}</p>
-      )}
-    </div>
-  );
-}
+// NarrativeSection removed
 
 export function Dashboard() {
   const [settings, setSettings] = useState<UserSettings>(defaultSettings);
@@ -193,7 +179,10 @@ export function Dashboard() {
       </div>
     </section>}
 
-    {/* 3. Intelligence Summary */}
+    {/* 3. Portfolio Impact Alerts */}
+    <PortfolioImpactAlerts alerts={activeBrief.portfolioImpactAlerts} />
+
+    {/* 4. Intelligence Summary */}
     <section className="card overflow-hidden border-brand/20 bg-white p-5 sm:p-8">
       <SectionHeader kicker="01 · Executive Brief" title="Intelligence Summary" action={<Sparkles className="text-brand" size={18} />} />
       <div className="mt-6 space-y-6">
@@ -233,30 +222,12 @@ export function Dashboard() {
       </div>
     </section>
 
-    {/* 3.5. Narrative Brief */}
-    {activeBrief.narrativeBrief && (
+    {/* 3.5. Structured Intelligence Brief */}
+    {activeBrief.structuredIntelligence && activeBrief.structuredIntelligence.length > 0 && (
       <section className="card overflow-hidden border-brand/20 bg-white p-5 sm:p-8">
-        <SectionHeader kicker="02 · Narrative Brief" title="Günlük Akış" />
+        <SectionHeader kicker="02 · Yapılandırılmış İstihbarat" title="Günlük Akış" />
         <div className="mt-6">
-          <NarrativeSection title="Portföy & Piyasalar" data={activeBrief.narrativeBrief.portfolioMarkets} />
-          <hr className="border-line my-6" />
-          <NarrativeSection title="Türkiye" data={activeBrief.narrativeBrief.turkey} />
-          <hr className="border-line my-6" />
-          <NarrativeSection title="UK" data={activeBrief.narrativeBrief.uk} />
-          <hr className="border-line my-6" />
-          <NarrativeSection title="Dünya" data={activeBrief.narrativeBrief.world} />
-          {activeBrief.narrativeBrief.sport && (
-            <>
-              <hr className="border-line my-6" />
-              <NarrativeSection title="Spor" data={activeBrief.narrativeBrief.sport} />
-            </>
-          )}
-          {activeBrief.narrativeBrief.crypto && (
-            <>
-              <hr className="border-line my-6" />
-              <NarrativeSection title="Kripto" data={activeBrief.narrativeBrief.crypto} />
-            </>
-          )}
+          <StructuredIntelligenceBrief data={activeBrief.structuredIntelligence} />
         </div>
       </section>
     )}
