@@ -83,13 +83,13 @@ export async function generateDailyBrief(options?: { mode?: DataMode; settings?:
     console.log("[Northstar Debug] Portfolio Signal Count:", portfolioSignals.length);
   }
 
-  const structuredIntelligence = generateStructuredIntelligence(kept, settings);
+  const resolvedAlerts = await Promise.resolve(portfolioImpactAlerts);
+  const structuredIntelligence = generateStructuredIntelligence(kept, settings, resolvedAlerts);
   const liveMarkets = await fetchMarketPulse();
   const duplicatesCollapsed = settingsApplied.length - deduplicated.length;
   const clickbaitIgnored = scored.filter((item) => isClickbait(item) && item.classification === "Ignore").length;
   const lowValueIgnored = scored.filter((item) => !isClickbait(item) && item.classification === "Ignore").length;
 
-  const resolvedAlerts = await Promise.resolve(portfolioImpactAlerts);
 
   return {
     mode,

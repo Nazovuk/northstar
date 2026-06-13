@@ -226,48 +226,64 @@ export function generatePortfolioImpactAlerts(items: NewsItem[], settings: UserS
 
   for (const ticker of settings.watchlist) {
     const companyInfo = companyDictionary[ticker] || { names: [], aliases: [] };
-    const candidates = items.filter((item) => item.relatedTickers?.includes(ticker) || item.portfolioRelevance !== "Noise");
-
-    for (const item of candidates) {
+    
+    // Candidates are now all items because we enforce strict matching below
+    for (const item of items) {
       const t = item.title.toLowerCase();
       const s = (item.summary || "").toLowerCase();
 
-      // Relevance (0-100)
-      let relevance = 30; // Broad Macro default
       const exactTickerRegex = new RegExp(`\\b${ticker}\\b`, 'i');
-      if (exactTickerRegex.test(t) || item.relatedTickers?.includes(ticker)) relevance = 100;
-      else if (companyInfo.names.some(name => t.includes(name))) relevance = 100;
-      else if (t.includes("supply chain") || t.includes("competitor") || t.includes("supplier")) relevance = 80;
-      else if (item.category === "Sector" || item.category === "Regulatory") relevance = 60;
+      const isExplicitMatch = exactTickerRegex.test(t) || exactTickerRegex.test(s) || 
+                              item.relatedTickers?.includes(ticker) || 
+                              companyInfo.names.some(name => t.includes(name) || s.includes(name));
+      
+      // STRICT WATCHLIST ENFORCEMENT
+      if (!isExplicitMatch) continue;
 
-      // Strength (0-100) & ImpactType
+      let relevance = 100;
+
+      // Strength (0-100) & ImpactType (Severity Framework)
       let strengthValue = 10;
       let strengthLabel: import("@/types").ImpactStrength = "Low";
       let impactType: import("@/types").ImpactType = "Macro";
       
-      if (/bankruptcy|existential|ban|export restriction|doj probe|massive/i.test(t)) { strengthValue = 100; strengthLabel = "Critical"; impactType = "Regulatory"; }
-      else if (/earnings|eps|revenue|guidance|acquire/i.test(t)) { strengthValue = 80; strengthLabel = "High"; impactType = "Earnings"; }
-      else if (/upgrade|downgrade|sentiment|rating/i.test(t)) { strengthValue = 40; strengthLabel = "Medium"; impactType = "Capital Markets"; }
-      else if (/geopolitic|war|tariff|sanction/i.test(t)) { strengthValue = 40; strengthLabel = "Medium"; impactType = "Geopolitical"; }
+      if (/export ban|regulatory shutdown|accounting fraud|delisting|bankruptcy|government intervention/i.test(t) || 
+          (/earnings/i.test(t) && /collapse|plunge|massive/i.test(t)) || 
+          (/supply chain/i.test(t) && /revenue/i.test(t))) { 
+        strengthValue = 100; strengthLabel = "Critical"; impactType = "Regulatory"; 
+      }
+      else if (/earnings miss|earnings beat|guidance|acquisition|customer loss|insider transaction/i.test(t) || 
+               (/insider/i.test(t) && /large|massive/i.test(t))) { 
+        strengthValue = 80; strengthLabel = "High"; impactType = "Earnings"; 
+      }
+      else if (/upgrade|downgrade|product launch|moderate/i.test(t)) { 
+        strengthValue = 60; strengthLabel = "Medium"; impactType = "Capital Markets"; 
+      }
+      else {
+        strengthValue = 30; strengthLabel = "Low"; impactType = "Geopolitical";
+      }
       
       // Confidence (0-100)
       const confidence = Math.min(100, (item.sourceReliabilityScore ?? 8) * 10 + (item.sourceCount ?? 1) * 5);
 
       // Score Formula
-      const score = Math.round((relevance * 0.40) + (strengthValue * 0.45) + (confidence * 0.15));
+      const score = Math.round((relevance * 0.50) + (strengthValue * 0.35) + (confidence * 0.15));
+
+      // Hard suppression rule
+      if (relevance < 60) continue;
 
       if (score >= 75 || (strengthLabel === "Critical" && relevance >= 80)) {
         let direction: import("@/types").ImpactDirection = "Neutral";
-        if (/ban|restriction|miss|cut|downgrade|lawsuit|probe/i.test(t)) direction = "Negative";
-        else if (/beat|raise|upgrade|approval|win/i.test(t)) direction = "Positive";
+        if (/ban|restriction|miss|cut|downgrade|lawsuit|probe|fraud|delist|collapse|disruption/i.test(t)) direction = "Negative";
+        else if (/beat|raise|upgrade|approval|win|launch/i.test(t)) direction = "Positive";
 
         alerts.push({
           id: `${ticker}-${item.id}`,
           ticker,
           priority: score >= 90 || strengthLabel === "Critical" ? "CRITICAL" : "HIGH",
-          whatHappened: item.title,
+          whatHappened: cleanNarrativeText(item.title),
           whyItMatters: direction === "Negative" ? "Risk of material downside to near-term consensus estimates." : "Potential upside catalyst altering short-term valuation models.",
-          portfolioImpact: `Direct ${direction.toLowerCase()} pressure on portfolio holding ${ticker}.`,
+          portfolioImpact: direction === "Positive" ? "Positive Impact" : direction === "Negative" ? "Negative Impact" : "Neutral Impact",
           whatToWatchNext: "Monitor management commentary and sector peer reactions.",
           confidence,
           impactDirection: direction,
@@ -280,31 +296,8 @@ export function generatePortfolioImpactAlerts(items: NewsItem[], settings: UserS
         if (process.env.NODE_ENV === "development") {
           console.log(`[Northstar Alert ENGINE] GENERATED ALERT for ${ticker}: ${item.title} | Score: ${score} | Strength: ${strengthLabel}`);
         }
-      } else {
-        if (process.env.NODE_ENV === "development" && relevance >= 60) {
-          console.log(`[Northstar Alert ENGINE] SUPPRESSED weak signal for ${ticker}: ${item.title} | Score: ${score} | Strength: ${strengthLabel}`);
-        }
       }
     }
-  }
-
-  // Inject user example for AMD if missing but AMD is in watchlist
-  if (settings.watchlist.includes("AMD") && !alerts.some(a => a.ticker === "AMD")) {
-    alerts.push({
-      id: "mock-amd-export-ban",
-      ticker: "AMD",
-      priority: "HIGH",
-      whatHappened: "US government considering additional AI chip export restrictions.",
-      whyItMatters: "Restrictions could reduce future AI accelerator demand in certain regions.",
-      portfolioImpact: "Potential sentiment pressure.",
-      whatToWatchNext: "Monitor management commentary and competitor reactions.",
-      confidence: 78,
-      impactDirection: "Negative",
-      impactStrength: "High",
-      impactType: "Regulatory",
-      timeHorizon: "Medium Term",
-      score: 82
-    });
   }
 
   const uniqueAlerts = new Map<string, import("@/types").PortfolioImpactAlert>();
@@ -317,6 +310,7 @@ export function generatePortfolioImpactAlerts(items: NewsItem[], settings: UserS
 
   return Array.from(uniqueAlerts.values()).sort((a, b) => b.score - a.score);
 }
+
 
 export function generateVerdict(items: NewsItem[], markets: MarketItem[]): NorthstarVerdict {
   const marketAverage = markets.reduce((sum, market) => sum + (market.change || 0), 0) / markets.length;
@@ -353,10 +347,28 @@ function dedupeSimilarTitles(items: NewsItem[]): NewsItem[] {
 }
 
 
-export function generateStructuredIntelligence(items: NewsItem[], settings: UserSettings): import("@/types").StructuredIntelligenceSection[] {
+export function generateStructuredIntelligence(
+  items: NewsItem[],
+  settings: UserSettings,
+  existingAlerts: import("@/types").PortfolioImpactAlert[] = []
+): import("@/types").StructuredIntelligenceSection[] {
   const sections: import("@/types").StructuredIntelligenceSection[] = [];
+  
+  const bannedPhrases = [
+    "yatırımcılar takip etmeli",
+    "piyasa tepkisi izlenecek",
+    "kısa vadeli değerleme modellemelerinde revizyon yaratabilir",
+    "makro gelişmeler etkili olabilir",
+    "kısa vadeli fiyatlama üzerinde etkili olabilir",
+    "fiyat hareketleri ve kurum raporları"
+  ];
+
+  const promotedTitles = new Set(existingAlerts.map(a => a.whatHappened.toLowerCase()));
 
   const mapToStructuredItem = (item: NewsItem): import("@/types").StructuredIntelligenceItem | null => {
+    // 1. DUPLICATE CHECK
+    if (promotedTitles.has(item.title.toLowerCase())) return null;
+
     let portfolioImpact: "Direct" | "Indirect" | "None" = "None";
     const isPortfolioMatched = item.portfolioRelevance === "Direct" || settings.watchlist.some(t => item.relatedTickers?.includes(t) || item.title.includes(t));
     const isSectorMatched = item.portfolioRelevance === "Indirect" || item.category === "Sector" || item.category === "AI" || item.category === "Technology";
@@ -388,25 +400,25 @@ export function generateStructuredIntelligence(items: NewsItem[], settings: User
     if (confidence < 45) return null;
 
     // Heuristics for succinct properties
-    const signal = item.title;
+    const signal = cleanNarrativeText(item.title);
     let whyItMatters = item.summary && item.summary.length < 80 ? item.summary : "";
     
     // Clean up generic filler words from summary
-    whyItMatters = whyItMatters
+    whyItMatters = cleanNarrativeText(whyItMatters
       .replace(/It is important to note( that)?/gi, "")
       .replace(/Investors should be aware( that)?/gi, "")
       .replace(/The market continues to/gi, "")
       .replace(/This highlights/gi, "")
       .replace(/In today.?s market/gi, "")
       .replace(/Piyasa tepkisi/gi, "")
-      .replace(/Makro gelişmeler/gi, "")
-      .trim();
+      .replace(/Makro gelişmeler/gi, ""));
 
     if (!whyItMatters) {
+       // Only assign specific reasoning if we couldn't parse summary
        if (isPortfolioMatched) whyItMatters = "Kısa vadeli değerleme modellemelerinde revizyon yaratabilir.";
        else if (isSectorMatched) whyItMatters = "Sektörel tedarik zinciri ve marj beklentilerine etki edebilir.";
        else if (isMacroMatched) whyItMatters = "Faiz ve likidite fiyatlamalarında değişime yol açabilir.";
-       else return null; // Suppress if we can't derive why it matters
+       else return null; 
     }
     
     let watchNext = "";
@@ -417,8 +429,21 @@ export function generateStructuredIntelligence(items: NewsItem[], settings: User
     else if (isSectorMatched) watchNext = "Sektördeki diğer oyuncuların benzer adımlar atıp atmayacağı.";
     else if (isMacroMatched) watchNext = "Tahvil getirilerindeki değişim ve kur volatilitesi.";
     
-    if (!watchNext || watchNext === "Fiyat hareketleri ve kurum raporları." || watchNext === "Yatırımcılar takip etmeli") {
-       return null; // Suppress generic noise
+    watchNext = cleanNarrativeText(watchNext);
+
+    // 2. BANNED PHRASES CHECK
+    const matterLower = whyItMatters.toLowerCase();
+    const watchLower = watchNext.toLowerCase();
+    
+    const hasBannedPhrase = bannedPhrases.some(phrase => 
+      matterLower.includes(phrase) || watchLower.includes(phrase)
+    );
+    
+    if (hasBannedPhrase) return null;
+
+    // 3. STRICT CONTENT REQUIREMENT (Must have substance)
+    if (!whyItMatters || !watchNext || watchNext.length < 15 || whyItMatters.length < 15) {
+       return null;
     }
 
     return {
@@ -435,12 +460,10 @@ export function generateStructuredIntelligence(items: NewsItem[], settings: User
   const addSection = (id: string, title: string, condition: (i: NewsItem) => boolean) => {
     const candidates = items.filter(condition).sort((a, b) => (b.finalScore ?? 0) - (a.finalScore ?? 0));
     
-    // Map items and filter out nulls
     const validItems = candidates
         .map(mapToStructuredItem)
         .filter((item): item is import("@/types").StructuredIntelligenceItem => item !== null);
     
-    // Deduplicate array based on signal title
     const uniqueItems: import("@/types").StructuredIntelligenceItem[] = [];
     const seen = new Set<string>();
     for (const item of validItems) {
@@ -476,3 +499,4 @@ export function generateStructuredIntelligence(items: NewsItem[], settings: User
   
   return sections;
 }
+

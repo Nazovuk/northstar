@@ -233,7 +233,7 @@ export function Dashboard() {
     )}
 
     {/* 4. Portfolio Intelligence */}
-    {settings.portfolioEnabled && <section>
+    {false && settings.portfolioEnabled && <section>
       <SectionHeader kicker="02 · Size özel" title="Portföy İstihbaratı" action={<span className="rounded-full bg-accent/50 px-3 py-1 text-[10px] font-bold uppercase tracking-wide">{portfolioSignals.length} aktif sinyal</span>} />
       
       {activeWatchlist.length === 0 ? (
