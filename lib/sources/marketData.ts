@@ -1,4 +1,3 @@
-import yahooFinance from "yahoo-finance2";
 import { MarketItem } from "@/types";
 
 // Configuration
@@ -13,6 +12,7 @@ interface CacheEntry {
   providerSymbol?: string;
   errorMessage?: string;
   rawProviderStatus?: string;
+  responseTimeMs?: number;
   fetchedAt: number;
   status: "live" | "stale" | "unavailable";
 }
@@ -120,50 +120,30 @@ async function fetchTwelveData(symbol: string, candidates: string[]): Promise<Fe
   return { success: false, providerSymbol: triedSymbols.join(" -> "), errorMessage: lastError, rawProviderStatus: lastStatus };
 }
 
-async function fetchAlphaVantage(avSymbol: string): Promise<FetchResult> {
-  const apiKey = process.env.ALPHAVANTAGE_API_KEY;
-  if (!apiKey) {
-    return { success: false, providerSymbol: avSymbol, errorMessage: "Missing ALPHAVANTAGE_API_KEY", rawProviderStatus: "401" };
-  }
+async function fetchTradingView(tvSymbol: string): Promise<FetchResult> {
   try {
-    const res = await fetch(`https://www.alphavantage.co/query?function=GLOBAL_QUOTE&symbol=${avSymbol}&apikey=${apiKey}`);
+    const res = await fetch("https://scanner.tradingview.com/global/scan", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "User-Agent": "Mozilla/5.0" },
+      body: JSON.stringify({
+        symbols: { tickers: [tvSymbol] },
+        columns: ["name", "close", "change"]
+      })
+    });
     const json = await res.json();
-    if (json["Information"]) {
-        return { success: false, providerSymbol: avSymbol, errorMessage: json["Information"], rawProviderStatus: "RateLimit" };
-    }
-    if (json["Error Message"]) {
-        return { success: false, providerSymbol: avSymbol, errorMessage: json["Error Message"], rawProviderStatus: "Error" };
-    }
-    const quote = json["Global Quote"];
-    if (quote && quote["05. price"]) {
-      return {
-        success: true,
-        price: parseFloat(quote["05. price"]),
-        change: parseFloat(quote["10. change percent"].replace("%", "")),
-        providerSymbol: avSymbol,
+    if (json.data && json.data.length > 0) {
+      const row = json.data[0].d; 
+      // array structure typically: [name, close, change] -> e.g. ["SPX", 7431.45, 0.5022]
+      return { 
+        success: true, 
+        price: row[1], 
+        change: row[2] !== undefined ? row[2] : null, 
+        providerSymbol: tvSymbol 
       };
     }
-    return { success: false, providerSymbol: avSymbol, errorMessage: "Invalid response format", rawProviderStatus: "Unknown" };
+    return { success: false, providerSymbol: tvSymbol, errorMessage: "Not found in scanner" };
   } catch (e: any) {
-    return { success: false, providerSymbol: avSymbol, errorMessage: e.message, rawProviderStatus: "FetchError" };
-  }
-}
-
-async function fetchYahoo(symbol: string): Promise<FetchResult> {
-  try {
-    const quote = await yahooFinance.quote(symbol) as any;
-    if (quote && quote.regularMarketPrice !== undefined && quote.regularMarketPrice !== null) {
-      const change = typeof quote.regularMarketChangePercent === "number" ? Number(quote.regularMarketChangePercent.toFixed(2)) : null;
-      return {
-        success: true,
-        price: quote.regularMarketPrice,
-        change,
-        providerSymbol: symbol
-      };
-    }
-    return { success: false, providerSymbol: symbol, errorMessage: "Invalid response format" };
-  } catch (e: any) {
-    return { success: false, providerSymbol: symbol, errorMessage: e.message, rawProviderStatus: "FetchError" };
+    return { success: false, providerSymbol: tvSymbol, errorMessage: e.message, rawProviderStatus: "FetchError" };
   }
 }
 
@@ -174,30 +154,32 @@ async function fetchYahoo(symbol: string): Promise<FetchResult> {
 type EngineResult = FetchResult & { provider: string };
 
 async function fetchIndicesCommodities(symbol: string): Promise<EngineResult> {
-  let tdCandidates: string[] = [];
-  if (symbol === "^GSPC") tdCandidates = ["SPX", "GSPC"];
-  else if (symbol === "^IXIC") tdCandidates = ["IXIC", "NDX"];
-  else if (symbol === "^FTSE") tdCandidates = ["FTSE"];
-  else if (symbol === "XU100.IS") tdCandidates = ["XU100"];
-  else if (symbol === "BZ=F") tdCandidates = ["XBR/USD"];
-  else if (symbol === "GC=F") tdCandidates = ["XAU/USD"];
-
-  const td = await fetchTwelveData(symbol, tdCandidates);
-  if (td.success) return { ...td, provider: "TwelveData" };
-
-  if (symbol === "^GSPC" || symbol === "^IXIC") {
-     const avSymbol = symbol === "^GSPC" ? "SPX" : "IXIC";
-     const av = await fetchAlphaVantage(avSymbol);
-     if (av.success) return { ...av, provider: "AlphaVantage" };
-     
-     // Fallbacks failed, return TD diagnostic as primary
-     return { ...td, provider: "TwelveData" };
+  // Gold tries TwelveData first since it currently works in production, fallback to TradingView
+  if (symbol === "GC=F") {
+    const td = await fetchTwelveData(symbol, ["XAU/USD"]);
+    if (td.success) return { ...td, provider: "TwelveData" };
+    
+    const tv = await fetchTradingView("TVC:GOLD");
+    if (tv.success) return { ...tv, provider: "TradingView" };
+    return { ...td, provider: "TwelveData" };
   }
 
-  const yh = await fetchYahoo(symbol);
-  if (yh.success) return { ...yh, provider: "Yahoo" };
+  // Indices and Brent use TradingView as primary
+  let tvSymbol = "";
+  if (symbol === "^GSPC") tvSymbol = "SP:SPX";
+  else if (symbol === "^IXIC") tvSymbol = "NASDAQ:IXIC";
+  else if (symbol === "^FTSE") tvSymbol = "TVC:UKX";
+  else if (symbol === "XU100.IS") tvSymbol = "BIST:XU100";
+  else if (symbol === "BZ=F") tvSymbol = "FX:UKOIL";
 
-  return { ...td, provider: "TwelveData" }; 
+  if (tvSymbol) {
+    const tv = await fetchTradingView(tvSymbol);
+    if (tv.success) return { ...tv, provider: "TradingView" };
+    return { ...tv, provider: "TradingView" }; // Return error from TradingView if fails
+  }
+
+  // Fallback for anything unmapped
+  return { success: false, providerSymbol: symbol, errorMessage: "No provider mapping for symbol", rawProviderStatus: "404", provider: "None" };
 }
 
 async function fetchCrypto(symbol: string): Promise<EngineResult> {
@@ -230,6 +212,7 @@ export async function fetchMarketPulse(): Promise<MarketItem[]> {
   const results: MarketItem[] = [];
 
   const fetches = Object.entries(SYMBOL_MAP).map(async ([symbol, config]) => {
+    const start = Date.now();
     let data: EngineResult;
 
     if (config.group === "indices" || config.group === "commodities") {
@@ -239,14 +222,17 @@ export async function fetchMarketPulse(): Promise<MarketItem[]> {
     } else {
       data = await fetchFx(symbol);
     }
+    
+    const durationMs = Date.now() - start;
 
     if (data.success) {
       marketCache[symbol] = {
         symbol,
         value: formatValue(symbol, data.price),
-        change: data.change,
+        change: data.change !== null ? Number(data.change.toFixed(2)) : null,
         provider: data.provider,
         providerSymbol: data.providerSymbol,
+        responseTimeMs: durationMs,
         fetchedAt: now,
         status: "live"
       };
@@ -265,6 +251,7 @@ export async function fetchMarketPulse(): Promise<MarketItem[]> {
         cached.errorMessage = data.errorMessage;
         cached.rawProviderStatus = data.rawProviderStatus;
         cached.providerSymbol = data.providerSymbol;
+        cached.responseTimeMs = durationMs;
       } else {
         marketCache[symbol] = {
           symbol,
@@ -274,6 +261,7 @@ export async function fetchMarketPulse(): Promise<MarketItem[]> {
           providerSymbol: data.providerSymbol,
           errorMessage: data.errorMessage,
           rawProviderStatus: data.rawProviderStatus,
+          responseTimeMs: durationMs,
           fetchedAt: now,
           status: "unavailable"
         };
@@ -310,6 +298,7 @@ export function getMarketStatus() {
       status: entry.status,
       errorMessage: entry.errorMessage,
       rawProviderStatus: entry.rawProviderStatus,
+      responseTimeMs: entry.responseTimeMs,
       lastUpdate: new Date(entry.fetchedAt).toISOString(),
       cacheAgeSeconds: Math.floor((now - entry.fetchedAt) / 1000)
     };
