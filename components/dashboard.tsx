@@ -142,7 +142,7 @@ export function Dashboard() {
           <span className="text-xs text-muted font-medium">Last updated: <strong className="text-ink">{updated}</strong></span>
           <button onClick={() => void loadBrief(settings)} disabled={refreshing} className="btn border-brand bg-brand text-white hover:text-accent py-1.5 px-4 text-xs font-bold rounded-full shrink-0">
             <RefreshCw size={14} className={refreshing ? "animate-spin" : ""} />
-            {refreshing ? "Refreshing" : "Refresh"}
+            {refreshing ? "Fetching live market data..." : "Refresh"}
           </button>
         </div>
       </div>
