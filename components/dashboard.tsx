@@ -8,6 +8,13 @@ import type { BriefGenerationResult, DailyBrief, NewsItem, UserSettings, Intelli
 import { Change, ImpactBadge, SentimentBadge, ConfidenceBadge, CatalystBadge, SignalStrengthBadge, SectionHeader } from "@/components/ui";
 import { PortfolioImpactAlerts } from "@/components/portfolio-impact";
 import { StructuredIntelligenceBrief } from "./structured-intelligence";
+import { qualifyRegionalItems } from "@/lib/filtering/intelligenceQuality";
+
+const londonTime = (value: string | number | Date) => new Date(value).toLocaleTimeString("tr-TR", {
+  hour: "2-digit",
+  minute: "2-digit",
+  timeZone: "Europe/London",
+});
 
 function StateBadge({ value }: { value: IntelligenceState["value"] }) {
   const colors = {
@@ -23,7 +30,8 @@ function StateBadge({ value }: { value: IntelligenceState["value"] }) {
 
 function NewsList({ items, detailed }: { items: NewsItem[]; detailed: boolean }) {
   if (!items.length) return <div className="rounded-xl bg-paper px-4 py-8 text-center text-xs font-semibold text-muted">No material signal detected</div>;
-  return <div className="divide-y divide-line">{items.map((item) => <article key={item.id} className="group py-4 first:pt-0 last:pb-0"><div className="mb-2 flex flex-wrap items-center gap-2"><span className={`rounded-full px-2 py-1 text-[9px] font-bold uppercase tracking-wide ${item.classification === "Must Know" ? "bg-brand text-white" : "bg-paper text-muted"}`}>{item.classification}</span><span className="rounded-full border border-line px-2 py-1 text-[9px] font-bold text-muted">{item.finalScore} puan</span>{(item.sourceCount ?? 1) > 1 && <span className="rounded-full bg-accent/40 px-2 py-1 text-[9px] font-bold text-brand">{item.sourceCount} kaynak</span>}</div><h3 className="text-sm font-bold leading-snug group-hover:text-brand">{item.title}</h3>{detailed && <p className="mt-1.5 text-xs leading-relaxed text-muted">{item.summary}</p>}<details className="mt-2 text-[10px] text-muted"><summary className="cursor-pointer font-bold text-brand/75">Neden gösteriliyor?</summary><p className="mt-2 leading-relaxed">{item.whyShown}</p><p className="mt-1 font-semibold">Eşleşme: {item.matchedInterests?.join(" · ")}</p><p className="mt-1 font-semibold">Kaynak güveni: {item.sourceReliabilityScore}/10 · {item.sourceTier ?? "unknown"} · {item.sourceCount ?? 1} kaynak</p></details><p className="mt-2 text-[9px] font-semibold uppercase tracking-wide text-muted">{item.publishedAt} · {item.sourceUrl ? <a href={item.sourceUrl} target="_blank" rel="noopener noreferrer" className="hover:text-brand hover:underline">{item.source}</a> : <span className="opacity-50">Fallback data</span>}</p></article>)}</div>;
+  const label = (item: NewsItem) => item.classification === "Must Know" ? "ACTIONABLE" : item.classification === "Watch" ? "SIGNAL" : "BACKGROUND";
+  return <div className="divide-y divide-line">{items.map((item) => <article key={item.id} className="group py-4 first:pt-0 last:pb-0"><div className="mb-2 flex flex-wrap items-center gap-2"><span className={`rounded-full px-2 py-1 text-[9px] font-bold uppercase tracking-wide ${item.classification === "Must Know" ? "bg-brand text-white" : item.classification === "Watch" ? "bg-accent/50 text-brand" : "bg-paper text-muted"}`}>{label(item)}</span>{(item.sourceCount ?? 1) > 1 && <span className="rounded-full bg-accent/40 px-2 py-1 text-[9px] font-bold text-brand">{item.sourceCount} kaynak</span>}</div><h3 className="text-sm font-bold leading-snug group-hover:text-brand">{item.title}</h3>{detailed && <p className="mt-1.5 text-xs leading-relaxed text-muted">{item.summary}</p>}<details className="mt-2 text-[10px] text-muted"><summary className="cursor-pointer font-bold text-brand/75">Neden gösteriliyor?</summary><p className="mt-2 leading-relaxed">{item.whyShown}</p><p className="mt-1 font-semibold">Eşleşme: {item.matchedInterests?.join(" · ")}</p><p className="mt-1 font-semibold">Kaynak güveni: {item.sourceReliabilityScore}/10 · {item.sourceTier ?? "unknown"} · {item.sourceCount ?? 1} kaynak</p></details><p className="mt-2 text-[9px] font-semibold uppercase tracking-wide text-muted">{item.publishedAt} · {item.sourceUrl ? <a href={item.sourceUrl} target="_blank" rel="noopener noreferrer" className="hover:text-brand hover:underline">{item.source}</a> : <span className="opacity-50">Fallback data</span>}</p></article>)}</div>;
 }
 
 // NarrativeSection removed
@@ -44,7 +52,7 @@ export function Dashboard() {
       if (!response.ok) throw new Error("Brief generation failed");
       const result = await response.json() as BriefGenerationResult;
       setActiveBrief(result.brief);
-      setUpdated(new Date(result.brief.generatedAt ?? Date.now()).toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" }));
+      setUpdated(result.brief.markets[0]?.updatedAt ?? londonTime(result.brief.generatedAt ?? Date.now()));
       const unavailable = result.sourceStatuses.filter((source) => source.enabled && source.status === "unavailable");
       setSourceWarning(unavailable.length ? `${unavailable.length} canlı kaynak geçici olarak kullanılamıyor; panel güvenli biçimde devam ediyor.` : undefined);
     } catch {
@@ -81,7 +89,7 @@ export function Dashboard() {
 
   useEffect(() => {
     const d = new Date(activeBrief.generatedAt ?? Date.now());
-    setBriefDate(`Günlük Briefing · ${d.toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric", weekday: "long" })}`);
+    setBriefDate(`Günlük Briefing · ${d.toLocaleDateString("tr-TR", { day: "numeric", month: "long", year: "numeric", weekday: "long", timeZone: "Europe/London" })}`);
   }, [activeBrief.generatedAt]);
 
   const sortedNews = useMemo(() => filterAndScore(activeBrief.news, settings.sourceStates).filter((item) => {
@@ -114,7 +122,7 @@ export function Dashboard() {
   const noSignalsCount = activeWatchlist.length - new Set(portfolioSignals.map(s => s.ticker)).size;
   const highImpactCount = portfolioSignals.filter(s => (s.priorityScore && s.priorityScore >= 80) || (s.impactScore && s.impactScore >= 8) || s.impact === "High Risk" || s.impact === "High Conviction").length;
   const visibleMarkets = activeBrief.markets.filter((ticker) => settings.cryptoEnabled || ticker.symbol !== "BTC");
-  const byRegion = (region: NewsItem["region"]) => sortedNews.filter(n => n.region === region && n.classification !== "Ignore").slice(0, regionalLimit);
+  const byRegion = (region: NewsItem["region"]) => qualifyRegionalItems(sortedNews.filter(n => n.region === region && n.classification !== "Ignore")).slice(0, regionalLimit);
 
   return <div className="space-y-10 relative">
     {/* 1. Sticky Header + Market Pulse & Intelligence States */}
@@ -136,18 +144,28 @@ export function Dashboard() {
       <div className="flex flex-col gap-4">
         <div>
           <p className="text-[10px] font-bold uppercase tracking-widest text-muted mb-2">Market Pulse</p>
-          <div className="grid grid-cols-2 sm:grid-cols-5 xl:grid-cols-10 gap-2">
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-5 min-[1200px]:grid-cols-11 min-[1200px]:gap-1.5">
             {visibleMarkets.map(t => (
-              <div key={t.symbol} className={`border ${t.status === "stale" ? "border-amber-200 bg-amber-50/30" : t.status === "unavailable" ? "border-red-200 bg-red-50/30" : "border-line bg-white/50"} backdrop-blur-sm rounded-lg p-2 flex flex-col justify-between overflow-hidden`}>
+              <div
+                key={t.symbol}
+                title={`${t.name}\nProvider: ${t.source}\nUpdated: ${updated}\nChange: ${t.change === null ? "N/A" : `${t.change >= 0 ? "+" : ""}${t.change.toFixed(2)}%`}`}
+                className={`group relative border ${t.status === "stale" ? "border-amber-200 bg-amber-50/30" : t.status === "unavailable" ? "border-red-200 bg-red-50/30" : "border-line bg-white/50"} backdrop-blur-sm rounded-lg px-2 py-1.5 flex min-w-0 flex-col justify-between`}
+              >
                 <div className="flex items-center justify-between gap-1 mb-1">
-                  <p className="text-[9px] font-bold uppercase tracking-widest text-muted truncate">{t.name}</p>
+                  <p className="truncate text-[9px] font-bold uppercase tracking-wide text-muted">{t.name}</p>
                   <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${t.status === "live" ? "bg-emerald-500" : t.status === "stale" ? "bg-amber-500" : "bg-red-500"}`} title={t.status} />
                 </div>
                 <div className="flex flex-col gap-1">
                   <p className="text-xs font-bold truncate" title={t.value}>{t.value}</p>
                   {t.change !== null && <div className="scale-[0.85] origin-left -ml-1"><Change value={t.change} /></div>}
                 </div>
-                <p className="mt-1.5 text-[8px] font-medium uppercase tracking-wider text-muted opacity-80 truncate" title={`${t.source} · ${t.updatedAt}`}>{t.source} · {t.updatedAt}</p>
+                <p className="mt-1 truncate text-[7px] font-medium uppercase tracking-wide text-muted opacity-80">{t.source} · {updated}</p>
+                <div role="tooltip" className="pointer-events-none absolute left-1/2 top-full z-[70] mt-2 hidden w-44 -translate-x-1/2 rounded-lg border border-line bg-white p-3 text-[10px] normal-case tracking-normal text-ink shadow-xl min-[1200px]:group-hover:block">
+                  <p className="font-bold">{t.name}</p>
+                  <p className="mt-1 text-muted">Provider: {t.source}</p>
+                  <p className="text-muted">Updated: {updated}</p>
+                  <p className="text-muted">Change: {t.change === null ? "N/A" : `${t.change >= 0 ? "+" : ""}${t.change.toFixed(2)}%`}</p>
+                </div>
               </div>
             ))}
           </div>
@@ -344,7 +362,7 @@ export function Dashboard() {
     {/* 9. Hidden Noise */}
     {activeBrief.noiseSummary && <section className="card p-5">
       <div className="flex items-center gap-2"><EyeOff size={16} className="text-brand" /><div><p className="eyebrow">Hidden Noise</p><p className="text-xs text-muted">Panel dışında tutulan düşük değerli içerik özeti</p></div></div>
-      <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-5">{Object.entries({ "Taranan": activeBrief.noiseSummary.rawItemsScanned, "Birleştirilen tekrar": activeBrief.noiseSummary.duplicatesCollapsed, "Düşük değer": activeBrief.noiseSummary.lowValueIgnored, "Clickbait": activeBrief.noiseSummary.clickbaitIgnored, "Gösterilen": activeBrief.noiseSummary.finalItemsShown }).map(([label, value]) => <div key={label} className="rounded-xl bg-paper p-3"><p className="font-display text-2xl font-semibold text-brand">{value}</p><p className="mt-1 text-[9px] font-bold uppercase tracking-wide text-muted">{label}</p></div>)}</div>
+      <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">{Object.entries({ "Taranan": activeBrief.noiseSummary.rawItemsScanned, "Birleştirilen tekrar": activeBrief.noiseSummary.duplicatesCollapsed, "Düşük değer": activeBrief.noiseSummary.lowValueIgnored, "RSS kalite filtresi": activeBrief.noiseSummary.qualitySuppressed ?? 0, "Clickbait": activeBrief.noiseSummary.clickbaitIgnored, "Gösterilen": activeBrief.noiseSummary.finalItemsShown }).map(([label, value]) => <div key={label} className="rounded-xl bg-paper p-3"><p className="font-display text-2xl font-semibold text-brand">{value}</p><p className="mt-1 text-[9px] font-bold uppercase tracking-wide text-muted">{label}</p></div>)}</div>
     </section>}
 
     <footer className="flex flex-col items-center justify-between gap-3 border-t border-line py-4 text-xs text-muted sm:flex-row">

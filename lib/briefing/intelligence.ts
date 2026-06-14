@@ -1,4 +1,5 @@
 import type { Impact, MarketItem, NewsItem, NorthstarVerdict, PortfolioSignal, UserSettings, CatalystType, Sentiment, ConfidenceBadge } from "@/types";
+import { hasSpecificIntelligence, specificConsequence, specificWatchNext } from "@/lib/filtering/intelligenceQuality";
 
 const priority = (item: NewsItem) => item.portfolioRelevance === "Direct" ? 0 : item.category === "Markets" ? 1 : item.region === "UK" ? 2 : item.region === "Türkiye" ? 3 : 4;
 
@@ -368,6 +369,7 @@ export function generateStructuredIntelligence(
   const mapToStructuredItem = (item: NewsItem): import("@/types").StructuredIntelligenceItem | null => {
     // 1. DUPLICATE CHECK
     if (promotedTitles.has(item.title.toLowerCase())) return null;
+    if (!hasSpecificIntelligence(item)) return null;
 
     let portfolioImpact: "Direct" | "Indirect" | "None" = "None";
     const isPortfolioMatched = item.portfolioRelevance === "Direct" || settings.watchlist.some(t => item.relatedTickers?.includes(t) || item.title.includes(t));
@@ -401,7 +403,7 @@ export function generateStructuredIntelligence(
 
     // Heuristics for succinct properties
     const signal = cleanNarrativeText(item.title);
-    let whyItMatters = item.summary && item.summary.length < 80 ? item.summary : "";
+    let whyItMatters = specificConsequence(item) ?? "";
     
     // Clean up generic filler words from summary
     whyItMatters = cleanNarrativeText(whyItMatters
@@ -413,21 +415,7 @@ export function generateStructuredIntelligence(
       .replace(/Piyasa tepkisi/gi, "")
       .replace(/Makro gelişmeler/gi, ""));
 
-    if (!whyItMatters) {
-       // Only assign specific reasoning if we couldn't parse summary
-       if (isPortfolioMatched) whyItMatters = "Kısa vadeli değerleme modellemelerinde revizyon yaratabilir.";
-       else if (isSectorMatched) whyItMatters = "Sektörel tedarik zinciri ve marj beklentilerine etki edebilir.";
-       else if (isMacroMatched) whyItMatters = "Faiz ve likidite fiyatlamalarında değişime yol açabilir.";
-       else return null; 
-    }
-    
-    let watchNext = "";
-    if (item.category === "Earnings") watchNext = "Bilanço sonrası forward guidance ve analist revizyonları.";
-    else if (item.category === "Macro" && /Fed|BOE|TCMB/i.test(item.title)) watchNext = "Merkez bankası şahin/güvercin tonlaması ve nokta grafik güncellemeleri.";
-    else if (item.category === "Regulatory") watchNext = "Düzenleyici kurum nihai kararları ve şirket itirazları.";
-    else if (isPortfolioMatched) watchNext = "Hisse fiyatlamasındaki momentum ve hacim değişimleri.";
-    else if (isSectorMatched) watchNext = "Sektördeki diğer oyuncuların benzer adımlar atıp atmayacağı.";
-    else if (isMacroMatched) watchNext = "Tahvil getirilerindeki değişim ve kur volatilitesi.";
+    let watchNext = specificWatchNext(item) ?? "";
     
     watchNext = cleanNarrativeText(watchNext);
 
@@ -499,4 +487,3 @@ export function generateStructuredIntelligence(
   
   return sections;
 }
-

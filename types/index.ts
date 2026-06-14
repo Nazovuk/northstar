@@ -102,6 +102,7 @@ export interface NoiseSummary {
   lowValueIgnored: number;
   clickbaitIgnored: number;
   finalItemsShown: number;
+  qualitySuppressed?: number;
 }
 
 export interface EconomicEvent {

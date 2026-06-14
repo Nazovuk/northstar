@@ -30,6 +30,7 @@ const SYMBOL_MAP = {
   "GBPUSD=X": { name: "GBP/USD", group: "fx" },
   "EURUSD=X": { name: "EUR/USD", group: "fx" },
   "USDTRY=X": { name: "USD/TRY", group: "fx" },
+  "GBPTRY=X": { name: "GBP/TRY", group: "fx" },
 };
 
 function formatValue(symbol: string, value: number): string {
@@ -68,7 +69,8 @@ async function fetchFrankfurter(symbol: string): Promise<FetchResult> {
       const rates = {
         "GBPUSD=X": json.rates.GBP ? 1 / json.rates.GBP : 0,
         "EURUSD=X": json.rates.EUR ? 1 / json.rates.EUR : 0,
-        "USDTRY=X": json.rates.TRY || 0
+        "USDTRY=X": json.rates.TRY || 0,
+        "GBPTRY=X": json.rates.GBP && json.rates.TRY ? json.rates.TRY / json.rates.GBP : 0
       };
       const val = rates[symbol as keyof typeof rates];
       if (val) {
@@ -200,6 +202,7 @@ async function fetchFx(symbol: string): Promise<EngineResult> {
   if (symbol === "GBPUSD=X") tdSymbol = "GBP/USD";
   if (symbol === "EURUSD=X") tdSymbol = "EUR/USD";
   if (symbol === "USDTRY=X") tdSymbol = "USD/TRY";
+  if (symbol === "GBPTRY=X") tdSymbol = "GBP/TRY";
 
   const td = await fetchTwelveData(symbol, [tdSymbol]);
   if (td.success) return { ...td, provider: "TwelveData" };
@@ -270,7 +273,7 @@ export async function fetchMarketPulse(): Promise<MarketItem[]> {
 
     const entry = marketCache[symbol];
     const d = new Date(entry.fetchedAt);
-    const updatedAt = d.toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit" });
+    const updatedAt = d.toLocaleTimeString("tr-TR", { hour: "2-digit", minute: "2-digit", timeZone: "Europe/London" });
 
     results.push({
       symbol: entry.symbol,
