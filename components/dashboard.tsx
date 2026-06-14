@@ -8,7 +8,7 @@ import type { BriefGenerationResult, DailyBrief, NewsItem, UserSettings, Intelli
 import { Change, ImpactBadge, SentimentBadge, ConfidenceBadge, CatalystBadge, SignalStrengthBadge, SectionHeader } from "@/components/ui";
 import { PortfolioImpactAlerts } from "@/components/portfolio-impact";
 import { StructuredIntelligenceBrief } from "./structured-intelligence";
-import { qualifyRegionalItems } from "@/lib/filtering/intelligenceQuality";
+import { qualifyRegionalItems, qualifyTurkeyItems } from "@/lib/filtering/intelligenceQuality";
 
 const londonTime = (value: string | number | Date) => new Date(value).toLocaleTimeString("tr-TR", {
   hour: "2-digit",
@@ -122,11 +122,13 @@ export function Dashboard() {
   const noSignalsCount = activeWatchlist.length - new Set(portfolioSignals.map(s => s.ticker)).size;
   const highImpactCount = portfolioSignals.filter(s => (s.priorityScore && s.priorityScore >= 80) || (s.impactScore && s.impactScore >= 8) || s.impact === "High Risk" || s.impact === "High Conviction").length;
   const visibleMarkets = activeBrief.markets.filter((ticker) => settings.cryptoEnabled || ticker.symbol !== "BTC");
-  const byRegion = (region: NewsItem["region"]) => qualifyRegionalItems(sortedNews.filter(n => n.region === region && n.classification !== "Ignore")).slice(0, regionalLimit);
+  const byRegion = (region: NewsItem["region"]) => region === "Türkiye"
+    ? qualifyTurkeyItems(sortedNews, Math.min(3, regionalLimit))
+    : qualifyRegionalItems(sortedNews.filter(n => n.region === region && n.classification !== "Ignore")).slice(0, regionalLimit);
 
   return <div className="space-y-10 relative">
     {/* 1. Sticky Header + Market Pulse & Intelligence States */}
-    <div className="sticky top-0 z-50 bg-white/90 backdrop-blur-xl border-b border-line pb-4 pt-4 shadow-sm space-y-4 px-4 sm:px-6 -mx-4 sm:-mx-6">
+    <div className="md:sticky md:top-0 md:z-50 md:bg-white/90 md:backdrop-blur-xl md:border-b md:border-line md:pb-4 md:shadow-sm space-y-4 px-4 sm:px-6 -mx-4 sm:-mx-6 relative pb-4 pt-4 border-b border-line bg-transparent">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex flex-col sm:flex-row sm:items-baseline gap-1 sm:gap-3">
           <span className="font-display text-xl font-bold text-brand leading-none">Northstar</span>

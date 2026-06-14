@@ -2,8 +2,25 @@ import { getSourceReliability } from "@/lib/filtering/score";
 import type { NewsItem } from "@/types";
 
 const rejectedContent = /celebrity|royal family|fashion|lifestyle|travel|recipe|film|music|football|soccer|dating|horoscope|opinion:|commentary|columnist|why .* still haunts|culture war/i;
-const materialAnchor = /econom|inflation|interest rate|central bank|bank of england|boe|fed|tcmb|budget|tax|tariff|sanction|regulat|trade|energy|oil|gas|defence|defense|market|stock|bond|currency|sterling|lira|gdp|growth|employment|wage|supply chain|earnings|bank|investment/i;
+const materialAnchor = /econom|ekonomi|inflation|enflasyon|interest rate|faiz|central bank|merkez bankası|bank of england|boe|fed|tcmb|budget|bütçe|tax|vergi|tariff|sanction|yaptırım|regulat|düzenle|trade|ticaret|energy|enerji|oil|petrol|gas|defence|defense|savunma|market|piyasa|borsa|stock|hisse|bond|tahvil|currency|döviz|sterling|sterlin|lira|gdp|growth|büyüme|employment|istihdam|wage|ücret|supply chain|earnings|bilanço|bank|banka|investment|yatırım/i;
+const turkeyMaterialAnchor = /ekonomi|enflasyon|faiz|tcmb|merkez bankası|bütçe|vergi|spk|düzenle|ticaret|ihracat|ithalat|enerji|petrol|savunma|piyasa|borsa istanbul|bist|hisse|tahvil|döviz|lira|büyüme|istihdam|ücret|bilanço|yatırım/i;
 const actionVerb = /raises|cuts|approves|rejects|announces|reports|falls|rises|slows|accelerates|expands|contracts|sanctions|regulates|votes|launches|halts|warns|signals|güçlendi|geriliyor|arttı|azaldı|açıkladı|kararı|indirimi|yükseldi|düştü/i;
+
+function normalizedTitle(title: string): string {
+  return title.toLocaleLowerCase("tr").replace(/[^\p{L}\p{N}\s]/gu, " ").replace(/\s+/g, " ").trim();
+}
+
+export function isSimilarHeadline(left: string, right: string): boolean {
+  const a = normalizedTitle(left);
+  const b = normalizedTitle(right);
+  if (a === b || a.includes(b) || b.includes(a)) return true;
+  const leftTokens = new Set(a.split(" ").filter((token) => token.length > 2));
+  const rightTokens = new Set(b.split(" ").filter((token) => token.length > 2));
+  const overlap = [...leftTokens].filter((token) => rightTokens.has(token)).length;
+  const sharedPortfolioEntity = ["amd", "nbis", "dell", "unh", "onds", "tempus", "nebius", "rolls", "royce"].some((entity) => leftTokens.has(entity) && rightTokens.has(entity));
+  if (sharedPortfolioEntity && overlap >= 2) return true;
+  return overlap >= 2 && overlap / Math.min(leftTokens.size || 1, rightTokens.size || 1) >= 0.5;
+}
 
 export function suppressionReason(item: NewsItem): string | undefined {
   const text = `${item.title} ${item.summary}`;
@@ -64,4 +81,21 @@ export function qualifyRegionalItems(items: NewsItem[]): NewsItem[] {
     .filter((item) => !suppressionReason(item))
     .map((item) => ({ ...item, whyShown: regionalWhyShown(item) }))
     .sort((a, b) => regionalIntelligenceRank(b) - regionalIntelligenceRank(a) || (b.finalScore ?? 0) - (a.finalScore ?? 0));
+}
+
+export function qualifyTurkeyItems(items: NewsItem[], max = 3): NewsItem[] {
+  const turkeyItems = items.filter((item) => item.region === "Türkiye");
+  const strict = qualifyRegionalItems(turkeyItems);
+  const fallback = turkeyItems
+    .filter((item) => !rejectedContent.test(`${item.title} ${item.summary}`))
+    .filter((item) => turkeyMaterialAnchor.test(`${item.title} ${item.summary}`))
+    .sort((a, b) => regionalIntelligenceRank(b) - regionalIntelligenceRank(a) || (b.finalScore ?? 0) - (a.finalScore ?? 0));
+
+  const selected: NewsItem[] = [];
+  for (const item of [...strict, ...fallback]) {
+    if (selected.some((existing) => isSimilarHeadline(existing.title, item.title))) continue;
+    selected.push({ ...item, whyShown: regionalWhyShown(item) });
+    if (selected.length >= max) break;
+  }
+  return selected;
 }

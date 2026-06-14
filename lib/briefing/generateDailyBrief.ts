@@ -1,6 +1,6 @@
 import { applyPortfolioRelevance } from "@/lib/filtering/portfolio";
 import { deduplicateNews, filterAndScore, isClickbait } from "@/lib/filtering/score";
-import { qualifyRegionalItems, suppressionReason } from "@/lib/filtering/intelligenceQuality";
+import { qualifyRegionalItems, qualifyTurkeyItems, suppressionReason } from "@/lib/filtering/intelligenceQuality";
 import { generatePortfolioSignals, generateSummary, generateVerdict, generateStructuredIntelligence } from "@/lib/briefing/intelligence";
 import { fetchMarketPulse } from "@/lib/sources/marketData";
 import { brief as mockBrief, defaultSettings } from "@/lib/mock-data/data";
@@ -74,11 +74,12 @@ export async function generateDailyBrief(options?: { mode?: DataMode; settings?:
   const scored = filterAndScore(settingsApplied);
   const kept = scored.filter((item) => item.classification !== "Ignore");
   const qualifiedRegional = qualifyRegionalItems(kept);
+  const qualifiedTurkey = qualifyTurkeyItems(scored, Math.min(3, settings.maxNewsPerSection));
   const rawTurkeyItems = rawItems.filter((item) => item.region === "Türkiye").length;
   const settingsTurkeyItems = settingsApplied.filter((item) => item.region === "Türkiye").length;
   const deduplicatedTurkeyItems = deduplicated.filter((item) => item.region === "Türkiye").length;
   const qualitySuppressedTurkeyItems = kept.filter((item) => item.region === "Türkiye" && suppressionReason(item)).length;
-  const finalTurkeyItems = qualifiedRegional.filter((item) => item.region === "Türkiye").length;
+  const finalTurkeyItems = qualifiedTurkey.length;
   console.info("[Northstar Türkiye Diagnostics]", {
     rawItemsReceived: rawTurkeyItems,
     duplicateRemovals: settingsTurkeyItems - deduplicatedTurkeyItems,
@@ -86,7 +87,6 @@ export async function generateDailyBrief(options?: { mode?: DataMode; settings?:
     finalItemsRetained: finalTurkeyItems,
   });
   const generatedAt = new Date().toISOString();
-  const summary = generateSummary(kept, Math.min(7, settings.density === "Minimal" ? 3 : settings.density === "Detailed" ? 7 : 5));
   const portfolioSignals = settings.portfolioEnabled ? generatePortfolioSignals(kept, settings, mode === "mock" ? mockBrief.portfolioSignals : []) : [];
   const portfolioImpactAlerts = settings.portfolioEnabled ? import("@/lib/briefing/intelligence").then(m => m.generatePortfolioImpactAlerts(kept, settings)) : [];
   
@@ -97,7 +97,12 @@ export async function generateDailyBrief(options?: { mode?: DataMode; settings?:
   }
 
   const resolvedAlerts = await Promise.resolve(portfolioImpactAlerts);
-  const structuredIntelligence = generateStructuredIntelligence(kept, settings, resolvedAlerts);
+  const summary = generateSummary(
+    kept,
+    Math.min(7, settings.density === "Minimal" ? 3 : settings.density === "Detailed" ? 7 : 5),
+    resolvedAlerts.map((alert) => alert.whatHappened),
+  );
+  const structuredIntelligence = generateStructuredIntelligence(kept, settings, resolvedAlerts, summary.map((item) => item.whatHappened));
   const liveMarkets = await fetchMarketPulse();
   const duplicatesCollapsed = settingsApplied.length - deduplicated.length;
   const clickbaitIgnored = scored.filter((item) => isClickbait(item) && item.classification === "Ignore").length;
@@ -125,7 +130,7 @@ export async function generateDailyBrief(options?: { mode?: DataMode; settings?:
       ),
       regionalNews: {
         UK: qualifiedRegional.filter((item) => item.region === "UK").slice(0, settings.maxNewsPerSection),
-        Türkiye: qualifiedRegional.filter((item) => item.region === "Türkiye").slice(0, settings.maxNewsPerSection),
+        Türkiye: qualifiedTurkey,
         Dünya: qualifiedRegional.filter((item) => item.region === "Dünya").slice(0, settings.maxNewsPerSection),
       },
       stats: {
@@ -134,7 +139,7 @@ export async function generateDailyBrief(options?: { mode?: DataMode; settings?:
         ignored: scored.filter((item) => item.classification === "Ignore").length,
         mustKnow: scored.filter((item) => item.classification === "Must Know").length,
       },
-      verdict: generateVerdict(kept, liveMarkets),
+      verdict: generateVerdict(kept, liveMarkets, mockBrief.intelligenceStates?.find((state) => state.id === "risk")?.value),
       noiseSummary: { rawItemsScanned: rawCount, duplicatesCollapsed, lowValueIgnored, clickbaitIgnored, qualitySuppressed, finalItemsShown: qualifiedRegional.length },
     },
   };

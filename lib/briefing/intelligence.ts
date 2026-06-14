@@ -1,5 +1,5 @@
 import type { Impact, MarketItem, NewsItem, NorthstarVerdict, PortfolioSignal, UserSettings, CatalystType, Sentiment, ConfidenceBadge } from "@/types";
-import { hasSpecificIntelligence, specificConsequence, specificWatchNext } from "@/lib/filtering/intelligenceQuality";
+import { hasSpecificIntelligence, isSimilarHeadline, specificConsequence, specificWatchNext } from "@/lib/filtering/intelligenceQuality";
 
 const priority = (item: NewsItem) => item.portfolioRelevance === "Direct" ? 0 : item.category === "Markets" ? 1 : item.region === "UK" ? 2 : item.region === "Türkiye" ? 3 : 4;
 
@@ -12,9 +12,10 @@ function whyItMatters(item: NewsItem): string {
   return "Küresel risk görünümünü değiştirebileceği için yakından izlenmeli.";
 }
 
-export function generateSummary(items: NewsItem[], max = 7): Array<{ whatHappened: string; whyItMatters: string; portfolioImpact: string }> {
+export function generateSummary(items: NewsItem[], max = 7, excludedTitles: string[] = []): Array<{ whatHappened: string; whyItMatters: string; portfolioImpact: string }> {
   const sorted = [...items].sort((a, b) => priority(a) - priority(b) || (b.finalScore ?? 0) - (a.finalScore ?? 0));
   const selected: NewsItem[] = [];
+  const available = sorted.filter((item) => !excludedTitles.some((title) => isSimilarHeadline(title, item.title)));
   const buckets = [
     (item: NewsItem) => item.portfolioRelevance === "Direct",
     (item: NewsItem) => item.category === "Markets" && item.portfolioRelevance !== "Direct",
@@ -23,10 +24,10 @@ export function generateSummary(items: NewsItem[], max = 7): Array<{ whatHappene
     (item: NewsItem) => item.region === "Dünya",
   ];
   for (const matches of buckets) {
-    const candidate = sorted.find((item) => matches(item) && !selected.includes(item));
+    const candidate = available.find((item) => matches(item) && !selected.includes(item));
     if (candidate) selected.push(candidate);
   }
-  for (const item of sorted) {
+  for (const item of available) {
     if (selected.length >= max) break;
     const repeatsTicker = item.relatedTickers?.some((ticker) => selected.some((chosen) => chosen.relatedTickers?.includes(ticker)));
     if (!selected.includes(item) && !repeatsTicker) selected.push(item);
@@ -273,7 +274,8 @@ export function generatePortfolioImpactAlerts(items: NewsItem[], settings: UserS
       // Hard suppression rule
       if (relevance < 60) continue;
 
-      if (score >= 75 || (strengthLabel === "Critical" && relevance >= 80)) {
+      const highConfidenceCatalyst = confidence >= 80 && strengthLabel !== "Low" && impactType !== "Geopolitical";
+      if (highConfidenceCatalyst && (score >= 75 || (strengthLabel === "Critical" && relevance >= 80))) {
         let direction: import("@/types").ImpactDirection = "Neutral";
         if (/ban|restriction|miss|cut|downgrade|lawsuit|probe|fraud|delist|collapse|disruption/i.test(t)) direction = "Negative";
         else if (/beat|raise|upgrade|approval|win|launch/i.test(t)) direction = "Positive";
@@ -313,10 +315,13 @@ export function generatePortfolioImpactAlerts(items: NewsItem[], settings: UserS
 }
 
 
-export function generateVerdict(items: NewsItem[], markets: MarketItem[]): NorthstarVerdict {
-  const marketAverage = markets.reduce((sum, market) => sum + (market.change || 0), 0) / markets.length;
+export function generateVerdict(items: NewsItem[], _markets: MarketItem[], riskAppetite: "Positive" | "Healthy" | "Neutral" | "Elevated" | "Negative" | "Rising" = "Neutral"): NorthstarVerdict {
   const highRisk = items.filter((item) => item.classification === "Must Know" && (item.portfolioRelevance === "Direct" || item.category === "Markets")).length;
-  const marketMood = marketAverage > 0.35 ? "Risk-on" : marketAverage < -0.35 ? "Risk-off" : "Neutral";
+  const marketMood = riskAppetite === "Positive" || riskAppetite === "Healthy"
+    ? "Risk-on"
+    : riskAppetite === "Negative" || riskAppetite === "Elevated" || riskAppetite === "Rising"
+      ? "Risk-off"
+      : "Neutral";
   const portfolioRisk = highRisk >= 3 ? "High" : highRisk >= 1 ? "Medium" : "Low";
   const watch = items.find((item) => item.classification === "Must Know") ?? items[0];
   const actionBias = portfolioRisk === "High" || marketMood === "Risk-off" ? "Reduce risk" : marketMood === "Risk-on" ? "Opportunity watch" : highRisk ? "Review" : "Observe";
@@ -351,7 +356,8 @@ function dedupeSimilarTitles(items: NewsItem[]): NewsItem[] {
 export function generateStructuredIntelligence(
   items: NewsItem[],
   settings: UserSettings,
-  existingAlerts: import("@/types").PortfolioImpactAlert[] = []
+  existingAlerts: import("@/types").PortfolioImpactAlert[] = [],
+  existingSummaryTitles: string[] = []
 ): import("@/types").StructuredIntelligenceSection[] {
   const sections: import("@/types").StructuredIntelligenceSection[] = [];
   
@@ -364,11 +370,11 @@ export function generateStructuredIntelligence(
     "fiyat hareketleri ve kurum raporları"
   ];
 
-  const promotedTitles = new Set(existingAlerts.map(a => a.whatHappened.toLowerCase()));
+  const promotedTitles = [...existingAlerts.map((alert) => alert.whatHappened), ...existingSummaryTitles];
 
   const mapToStructuredItem = (item: NewsItem): import("@/types").StructuredIntelligenceItem | null => {
     // 1. DUPLICATE CHECK
-    if (promotedTitles.has(item.title.toLowerCase())) return null;
+    if (promotedTitles.some((title) => isSimilarHeadline(title, item.title))) return null;
     if (!hasSpecificIntelligence(item)) return null;
 
     let portfolioImpact: "Direct" | "Indirect" | "None" = "None";
@@ -453,10 +459,8 @@ export function generateStructuredIntelligence(
         .filter((item): item is import("@/types").StructuredIntelligenceItem => item !== null);
     
     const uniqueItems: import("@/types").StructuredIntelligenceItem[] = [];
-    const seen = new Set<string>();
     for (const item of validItems) {
-      if (!seen.has(item.signal.toLowerCase())) {
-        seen.add(item.signal.toLowerCase());
+      if (!uniqueItems.some((existing) => isSimilarHeadline(existing.signal, item.signal))) {
         uniqueItems.push(item);
       }
     }
@@ -464,6 +468,7 @@ export function generateStructuredIntelligence(
     const topItems = uniqueItems.slice(0, 3); // Max 3 bullets
 
     if (topItems.length > 0) {
+      promotedTitles.push(...topItems.map((item) => item.signal));
       sections.push({
         id,
         title,
