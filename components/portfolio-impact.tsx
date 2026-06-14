@@ -1,12 +1,14 @@
 import { PortfolioImpactAlert } from "@/types";
 import { TrendingDown, TrendingUp, Activity, AlertCircle } from "lucide-react";
+import { getCompanyIdentity, validatePortfolioImpactAlerts } from "@/lib/briefing/portfolioImpactValidation";
 
 export function PortfolioImpactAlerts({ alerts }: { alerts?: PortfolioImpactAlert[] }) {
-  if (!alerts || alerts.length === 0) return null;
+  const validatedAlerts = validatePortfolioImpactAlerts(alerts, "render");
+  if (validatedAlerts.length === 0) return null;
 
   return (
     <div className="space-y-4 mb-8">
-      {alerts.map(alert => (
+      {validatedAlerts.map(alert => (
         <div key={alert.id} className={`rounded-xl border shadow-sm overflow-hidden ${
           alert.impactDirection === "Negative" ? "border-rose-200 bg-rose-50/50" : 
           alert.impactDirection === "Positive" ? "border-emerald-200 bg-emerald-50/50" : 
@@ -27,7 +29,7 @@ export function PortfolioImpactAlerts({ alerts }: { alerts?: PortfolioImpactAler
                 {alert.impactDirection === "Negative" ? <TrendingDown size={14} /> : 
                  alert.impactDirection === "Positive" ? <TrendingUp size={14} /> : 
                  <Activity size={14} />}
-                PORTFOLIO IMPACT: {alert.ticker}
+                PORTFOLIO IMPACT: {alert.ticker} · {getCompanyIdentity(alert.ticker).displayName}
               </span>
               <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider ${
                 alert.priority === "CRITICAL" ? "bg-red-600 text-white animate-pulse" : "bg-black text-white"

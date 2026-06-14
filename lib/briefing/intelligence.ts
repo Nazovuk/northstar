@@ -1,7 +1,35 @@
 import type { Impact, MarketItem, NewsItem, NorthstarVerdict, PortfolioSignal, UserSettings, CatalystType, Sentiment, ConfidenceBadge } from "@/types";
 import { hasSpecificIntelligence, isSimilarHeadline, specificConsequence, specificWatchNext } from "@/lib/filtering/intelligenceQuality";
+import { getCompanyIdentity, headlinePrimaryCompany, referencesCompany, validatePortfolioImpactAlerts } from "@/lib/briefing/portfolioImpactValidation";
 
 const priority = (item: NewsItem) => item.portfolioRelevance === "Direct" ? 0 : item.category === "Markets" ? 1 : item.region === "UK" ? 2 : item.region === "Türkiye" ? 3 : 4;
+const sourceTierScore = { official: 10, major: 9, specialist: 6, unknown: 3 } as const;
+
+function sourceQualityScore(item: NewsItem): number {
+  if (Number.isFinite(item.sourceReliabilityScore)) return Math.max(0, Math.min(10, item.sourceReliabilityScore));
+  return item.sourceTier ? sourceTierScore[item.sourceTier] : sourceTierScore.unknown;
+}
+
+function ageHours(item: NewsItem): number | undefined {
+  const published = Date.parse(item.publishedAt);
+  if (!Number.isFinite(published)) return undefined;
+  return Math.max(0, (Date.now() - published) / 3_600_000);
+}
+
+function recencyPoints(item: NewsItem): number {
+  const hours = ageHours(item);
+  if (hours === undefined) return 2;
+  if (hours <= 168) return Math.max(6, Math.round(20 - hours / 12));
+  return 3;
+}
+
+function catalystSpecificityPoints(title: string, strengthValue: number): number {
+  if (/sec filing|form 4|regulatory approval|earnings beat|earnings miss|guidance/i.test(title)) return 25;
+  if (/quarterly results|q[1-4] results|record q[1-4]|acquisition|contract win|defence order|defense order|navy deal/i.test(title)) return 23;
+  if (/upgrade|downgrade|price target|target reset|analyst target/i.test(title)) return 20;
+  if (/investment|expansion|product launch/i.test(title)) return 18;
+  return Math.round((strengthValue / 100) * 25);
+}
 
 function whyItMatters(item: NewsItem): string {
   if (item.portfolioRelevance === "Direct") return "İlgili hisse için kısa vadeli fiyatlama ve haber akışı riskini artırır.";
@@ -12,10 +40,14 @@ function whyItMatters(item: NewsItem): string {
   return "Küresel risk görünümünü değiştirebileceği için yakından izlenmeli.";
 }
 
-export function generateSummary(items: NewsItem[], max = 7, excludedTitles: string[] = []): Array<{ whatHappened: string; whyItMatters: string; portfolioImpact: string }> {
+export function generateSummary(items: NewsItem[], max = 7, excludedTitles: string[] = []): Array<{ whatHappened: string; whyItMatters: string; portfolioImpact: string; whatToWatchNext: string; relatedTickers?: string[]; sources: Array<{ name: string; url?: string }> }> {
   const sorted = [...items].sort((a, b) => priority(a) - priority(b) || (b.finalScore ?? 0) - (a.finalScore ?? 0));
   const selected: NewsItem[] = [];
-  const available = sorted.filter((item) => !excludedTitles.some((title) => isSimilarHeadline(title, item.title)));
+  const available = sorted.filter((item) =>
+    !excludedTitles.some((title) => isSimilarHeadline(title, item.title)) &&
+    Boolean(specificConsequence(item)) &&
+    Boolean(specificWatchNext(item))
+  );
   const buckets = [
     (item: NewsItem) => item.portfolioRelevance === "Direct",
     (item: NewsItem) => item.category === "Markets" && item.portfolioRelevance !== "Direct",
@@ -32,12 +64,21 @@ export function generateSummary(items: NewsItem[], max = 7, excludedTitles: stri
     const repeatsTicker = item.relatedTickers?.some((ticker) => selected.some((chosen) => chosen.relatedTickers?.includes(ticker)));
     if (!selected.includes(item) && !repeatsTicker) selected.push(item);
   }
-  return selected.slice(0, max).map((item) => ({
-    whatHappened: item.title,
-    whyItMatters: whyItMatters(item),
-    portfolioImpact: item.portfolioRelevance === "Direct" ? `Direct risk pressure via ${item.relatedTickers?.join(", ")}` : "Indirect risk pressure",
-    sources: [{ name: item.source, url: item.url || item.sourceUrl }]
-  }));
+  return selected.slice(0, max).map((item) => {
+    const consequence = specificConsequence(item)!;
+    const watchNext = specificWatchNext(item)!;
+    const entity = item.relatedTickers?.join(", ") || item.region;
+    return {
+      whatHappened: item.title,
+      whyItMatters: consequence,
+      portfolioImpact: item.portfolioRelevance === "Direct"
+        ? `${entity}: ${consequence} Position weight not available; impact assessed from catalyst strength and company relevance.`
+        : `${entity}: ${consequence}`,
+      whatToWatchNext: watchNext,
+      relatedTickers: item.relatedTickers,
+      sources: [{ name: item.source, url: item.url || item.sourceUrl }]
+    };
+  });
 }
 
 const companyDictionary: Record<string, { names: string[], aliases: string[] }> = {
@@ -53,6 +94,9 @@ const companyDictionary: Record<string, { names: string[], aliases: string[] }> 
   "MSFT": { names: ["microsoft"], aliases: ["windows maker"] },
   "META": { names: ["meta platforms", "meta"], aliases: ["facebook", "zuckerberg"] },
   "GOOGL": { names: ["alphabet", "google"], aliases: [] },
+  "NBIS": { names: ["nebius", "nebius group"], aliases: [] },
+  "ONDS": { names: ["ondas", "ondas holdings"], aliases: [] },
+  "TEM": { names: ["tempus ai", "tempus"], aliases: [] },
 };
 
 export function generatePortfolioSignals(items: NewsItem[], settings: UserSettings, fallback: PortfolioSignal[]): PortfolioSignal[] {
@@ -141,7 +185,7 @@ export function generatePortfolioSignals(items: NewsItem[], settings: UserSettin
       if (catalystType === "Analyst Upgrade") { sentiment = "Bullish"; sentimentScore = 8; }
       
       const sc = item.sourceCount ?? 1;
-      const rel = item.sourceReliabilityScore ?? 8;
+      const rel = sourceQualityScore(item);
       let sourceStrength = "Weak";
       if (sc >= 5 || rel >= 9) sourceStrength = "Very Strong";
       else if (sc >= 3 || rel >= 8) sourceStrength = "Strong";
@@ -222,25 +266,45 @@ export function generatePortfolioSignals(items: NewsItem[], settings: UserSettin
 }
 
 export function generatePortfolioImpactAlerts(items: NewsItem[], settings: UserSettings): import("@/types").PortfolioImpactAlert[] {
-  const alerts: import("@/types").PortfolioImpactAlert[] = [];
+  interface AlertCandidate {
+    alert: import("@/types").PortfolioImpactAlert;
+    sourceAuthority: number;
+    freshness: number;
+    catalyst: string;
+  }
+  const candidatesByTicker = new Map<string, AlertCandidate[]>();
   
-  if (!settings.watchlist || settings.watchlist.length === 0) return alerts;
+  if (!settings.watchlist || settings.watchlist.length === 0) return [];
 
   for (const ticker of settings.watchlist) {
     const companyInfo = companyDictionary[ticker] || { names: [], aliases: [] };
+    const company = getCompanyIdentity(ticker);
     
     // Candidates are now all items because we enforce strict matching below
     for (const item of items) {
       const t = item.title.toLowerCase();
-      const s = (item.summary || "").toLowerCase();
 
       const exactTickerRegex = new RegExp(`\\b${ticker}\\b`, 'i');
-      const isExplicitMatch = exactTickerRegex.test(t) || exactTickerRegex.test(s) || 
-                              item.relatedTickers?.includes(ticker) || 
-                              companyInfo.names.some(name => t.includes(name) || s.includes(name));
+      const headlineCompany = headlinePrimaryCompany(item.title, settings.watchlist);
+      const isExplicitHeadlineMatch = referencesCompany(item.title, ticker) && headlineCompany === ticker;
+      const isExplicitMatch = isExplicitHeadlineMatch && (
+        exactTickerRegex.test(t) ||
+        companyInfo.names.some(name => t.includes(name)) ||
+        companyInfo.aliases.some(alias => t.includes(alias))
+      );
       
       // STRICT WATCHLIST ENFORCEMENT
-      if (!isExplicitMatch) continue;
+      if (!isExplicitMatch) {
+        if (item.relatedTickers?.includes(ticker)) {
+          console.warn("[Northstar Portfolio Impact Validation] candidate rejected", {
+            ticker,
+            headline: item.title,
+            headlinePrimaryCompany: headlineCompany ?? "none",
+            reason: "ticker and headline company mismatch",
+          });
+        }
+        continue;
+      }
 
       let relevance = 100;
 
@@ -261,12 +325,37 @@ export function generatePortfolioImpactAlerts(items: NewsItem[], settings: UserS
       else if (/upgrade|downgrade|product launch|moderate/i.test(t)) { 
         strengthValue = 60; strengthLabel = "Medium"; impactType = "Capital Markets"; 
       }
+      else if (/price target|target reset|analyst target|investment|expansion|sec filing|form 4|quarterly results|q[1-4] results|record q[1-4]|defence order|defense order|navy deal/i.test(t)) {
+        strengthValue = 80; strengthLabel = "High"; impactType = /sec filing|form 4/i.test(t) ? "Regulatory" : /results|q[1-4]/i.test(t) ? "Earnings" : "Capital Markets";
+      }
       else {
         strengthValue = 30; strengthLabel = "Low"; impactType = "Geopolitical";
       }
       
-      // Confidence (0-100)
-      const confidence = Math.min(100, (item.sourceReliabilityScore ?? 8) * 10 + (item.sourceCount ?? 1) * 5);
+      const sourceQuality = sourceQualityScore(item);
+      if (sourceQuality < 6) {
+        console.warn("[Northstar Portfolio Impact Validation] rejected low-authority candidate", { ticker, headline: item.title, source: item.source, sourceQuality });
+        continue;
+      }
+      const sourceCount = Math.max(1, item.sourceCount ?? 1);
+      const freshness = recencyPoints(item);
+      const catalystSpecificity = catalystSpecificityPoints(t, strengthValue);
+      const confidenceInputs = {
+        sourceQuality,
+        sourceQualityPoints: Math.round((sourceQuality / 10) * 35),
+        sourceCount,
+        sourceCountPoints: Math.min(20, sourceCount * 5),
+        ageHours: ageHours(item) ?? null,
+        recencyPoints: freshness,
+        catalystSpecificityPoints: catalystSpecificity,
+      };
+      const confidence = Math.max(0, Math.min(100,
+        confidenceInputs.sourceQualityPoints +
+        confidenceInputs.sourceCountPoints +
+        confidenceInputs.recencyPoints +
+        confidenceInputs.catalystSpecificityPoints
+      ));
+      console.info("[Northstar Portfolio Impact Confidence]", { ticker, headline: item.title, ...confidenceInputs, confidence });
 
       // Score Formula
       const score = Math.round((relevance * 0.50) + (strengthValue * 0.35) + (confidence * 0.15));
@@ -274,27 +363,40 @@ export function generatePortfolioImpactAlerts(items: NewsItem[], settings: UserS
       // Hard suppression rule
       if (relevance < 60) continue;
 
-      const highConfidenceCatalyst = confidence >= 80 && strengthLabel !== "Low" && impactType !== "Geopolitical";
+      const highConfidenceCatalyst = confidence >= 50 && strengthLabel !== "Low" && impactType !== "Geopolitical";
       if (highConfidenceCatalyst && (score >= 75 || (strengthLabel === "Critical" && relevance >= 80))) {
         let direction: import("@/types").ImpactDirection = "Neutral";
         if (/ban|restriction|miss|cut|downgrade|lawsuit|probe|fraud|delist|collapse|disruption/i.test(t)) direction = "Negative";
         else if (/beat|raise|upgrade|approval|win|launch/i.test(t)) direction = "Positive";
 
-        alerts.push({
+        const consequence = impactType === "Capital Markets"
+          ? `Analyst rating and target revisions may ${direction === "Negative" ? "pressure" : "support"} valuation expectations and near-term share demand.`
+          : impactType === "Earnings"
+            ? `The catalyst may change revenue, earnings, or integration expectations used in valuation models.`
+            : `The catalyst may change operating assumptions, risk premium, and valuation expectations.`;
+        const candidate: AlertCandidate = {
+          alert: {
           id: `${ticker}-${item.id}`,
           ticker,
           priority: score >= 90 || strengthLabel === "Critical" ? "CRITICAL" : "HIGH",
           whatHappened: cleanNarrativeText(item.title),
-          whyItMatters: direction === "Negative" ? "Risk of material downside to near-term consensus estimates." : "Potential upside catalyst altering short-term valuation models.",
-          portfolioImpact: direction === "Positive" ? "Positive Impact" : direction === "Negative" ? "Negative Impact" : "Neutral Impact",
-          whatToWatchNext: "Monitor management commentary and sector peer reactions.",
+          whyItMatters: `${company.displayName}: ${consequence}`,
+          portfolioImpact: `${company.displayName}: ${consequence} Position weight not available; impact assessed from catalyst strength and company relevance.`,
+          whatToWatchNext: `Monitor ${company.displayName} management commentary, target revisions, and sector peer reactions.`,
           confidence,
           impactDirection: direction,
           impactStrength: strengthLabel,
           impactType,
           timeHorizon: "Short Term",
           score
-        });
+          },
+          sourceAuthority: sourceQuality,
+          freshness,
+          catalyst: cleanNarrativeText(item.title),
+        };
+        const tickerCandidates = candidatesByTicker.get(ticker) ?? [];
+        tickerCandidates.push(candidate);
+        candidatesByTicker.set(ticker, tickerCandidates);
 
         if (process.env.NODE_ENV === "development") {
           console.log(`[Northstar Alert ENGINE] GENERATED ALERT for ${ticker}: ${item.title} | Score: ${score} | Strength: ${strengthLabel}`);
@@ -303,15 +405,29 @@ export function generatePortfolioImpactAlerts(items: NewsItem[], settings: UserS
     }
   }
 
-  const uniqueAlerts = new Map<string, import("@/types").PortfolioImpactAlert>();
-  for (const alert of alerts) {
-    const existing = uniqueAlerts.get(alert.ticker);
-    if (!existing || alert.score > existing.score) {
-      uniqueAlerts.set(alert.ticker, alert);
+  const selected = Array.from(candidatesByTicker.entries()).map(([ticker, candidates]) => {
+    const ranked = [...candidates].sort((a, b) =>
+      b.alert.confidence - a.alert.confidence ||
+      b.alert.score - a.alert.score ||
+      b.sourceAuthority - a.sourceAuthority ||
+      b.freshness - a.freshness
+    );
+    const primary = ranked[0].alert;
+    const secondary = ranked.slice(1).map((candidate) => candidate.catalyst).filter((title) => !isSimilarHeadline(title, primary.whatHappened)).slice(0, 3);
+    if (secondary.length) {
+      primary.whatToWatchNext = `${primary.whatToWatchNext} Also monitor: ${secondary.join("; ")}.`;
+      console.info("[Northstar Portfolio Impact Dedup] merged catalysts", { ticker, primary: primary.whatHappened, merged: secondary });
     }
+    return primary;
+  });
+  const distribution = selected.reduce<Record<number, number>>((counts, alert) => {
+    counts[alert.confidence] = (counts[alert.confidence] ?? 0) + 1;
+    return counts;
+  }, {});
+  if (selected.length && Object.values(distribution).some((count) => count / selected.length > 0.5)) {
+    console.warn("WARNING: confidence distribution collapsed", { distribution, cardCount: selected.length });
   }
-
-  return Array.from(uniqueAlerts.values()).sort((a, b) => b.score - a.score);
+  return validatePortfolioImpactAlerts(selected.sort((a, b) => b.confidence - a.confidence || b.score - a.score), "server");
 }
 
 
@@ -357,7 +473,8 @@ export function generateStructuredIntelligence(
   items: NewsItem[],
   settings: UserSettings,
   existingAlerts: import("@/types").PortfolioImpactAlert[] = [],
-  existingSummaryTitles: string[] = []
+  existingSummaryTitles: string[] = [],
+  existingTickers: Set<string> = new Set(),
 ): import("@/types").StructuredIntelligenceSection[] {
   const sections: import("@/types").StructuredIntelligenceSection[] = [];
   
@@ -371,10 +488,16 @@ export function generateStructuredIntelligence(
   ];
 
   const promotedTitles = [...existingAlerts.map((alert) => alert.whatHappened), ...existingSummaryTitles];
+  const promotedTickers = new Set([...existingAlerts.map((alert) => alert.ticker), ...existingTickers]);
 
   const mapToStructuredItem = (item: NewsItem): import("@/types").StructuredIntelligenceItem | null => {
     // 1. DUPLICATE CHECK
     if (promotedTitles.some((title) => isSimilarHeadline(title, item.title))) return null;
+    const repeatedTicker = item.relatedTickers?.find((ticker) => promotedTickers.has(ticker));
+    if (repeatedTicker) {
+      console.info("[Northstar Daily Flow] suppressed company used in prior section", { ticker: repeatedTicker, headline: item.title });
+      return null;
+    }
     if (!hasSpecificIntelligence(item)) return null;
 
     let portfolioImpact: "Direct" | "Indirect" | "None" = "None";
@@ -401,7 +524,7 @@ export function generateStructuredIntelligence(
       return null;
     }
 
-    const reliabilityBoost = (item.sourceReliabilityScore ?? 7) * 1.5;
+    const reliabilityBoost = sourceQualityScore(item) * 1.5;
     const confidence = Math.min(95, Math.max(45, Math.round(confidenceBase + reliabilityBoost)));
 
     // Require decent confidence
@@ -469,6 +592,8 @@ export function generateStructuredIntelligence(
 
     if (topItems.length > 0) {
       promotedTitles.push(...topItems.map((item) => item.signal));
+      const topIds = new Set(topItems.map((item) => item.id));
+      candidates.filter((item) => topIds.has(item.id)).flatMap((item) => item.relatedTickers ?? []).forEach((ticker) => promotedTickers.add(ticker));
       sections.push({
         id,
         title,

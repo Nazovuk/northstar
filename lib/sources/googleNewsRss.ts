@@ -1,6 +1,7 @@
 import type { Language, NewsItem, SourceStatus, UserSettings } from "@/types";
 import { fetchRssFeed } from "./rssClient";
 import { WatchlistRegistry } from "@/types/watchlist";
+import { newsAuthorityRejectionReason } from "@/lib/filtering/intelligenceQuality";
 
 interface GoogleFeed {
   id: string;
@@ -11,6 +12,36 @@ interface GoogleFeed {
   language: Language;
   targetTicker?: string;
   isPortfolioInternal?: boolean;
+}
+
+interface SourceAuthority {
+  tier: NonNullable<NewsItem["sourceTier"]>;
+  score: number;
+  reason: string;
+}
+
+const highAuthority = /reuters|bloomberg|financial times|wall street journal|cnbc|marketwatch|sec\b|investor relations|gov\.uk|tcmb|bist|hazine|anadolu ajansı|anadolu agency|ekonomim|kap\b|cnbc-e|foreks|bloomberght/i;
+const mediumAuthority = /yahoo finance|investing\.com|the guardian|bbc|business standard|proactive investors|proactive financial news|cnn türk|the economic times|marketbeat|investor's business daily|zacks investment research|tikr\.com/i;
+const lowAuthority = /seeking alpha|stocktwits|benzinga|motley fool|msn|tradingview/i;
+const loggedSourceAssignments = new Set<string>();
+
+function sourceAuthority(source: string): SourceAuthority {
+  const sourceName = source.trim().toLowerCase();
+  const isDunya = sourceName === "dünya" || sourceName.startsWith("dünya gazetesi");
+  if (highAuthority.test(source) || isDunya) return { tier: /sec\b|investor relations|gov\.uk|tcmb|bist|hazine|kap\b/i.test(source) ? "official" : "major", score: /sec\b|investor relations|gov\.uk|tcmb|bist|hazine|kap\b/i.test(source) ? 10 : 9, reason: "recognised official or high-authority editorial source" };
+  if (mediumAuthority.test(source)) return { tier: "specialist", score: 6, reason: "recognised medium-authority editorial or financial source" };
+  if (lowAuthority.test(source)) return { tier: "unknown", score: 2, reason: "low-authority, contributor, syndicated, or community-prone source" };
+  return { tier: "unknown", score: 3, reason: "publisher is not present in the source authority registry" };
+}
+
+function matchedPortfolioTickers(text: string, settings: UserSettings): string[] {
+  const normalized = text.toLowerCase();
+  return (settings.watchlist || []).filter((ticker) => {
+    const entry = WatchlistRegistry.find((candidate) => candidate.ticker === ticker);
+    if (new RegExp(`\\b${ticker}\\b`, "i").test(text)) return true;
+    if (!entry) return false;
+    return normalized.includes(entry.companyName.toLowerCase()) || entry.aliases.some((alias) => normalized.includes(alias.toLowerCase()));
+  });
 }
 
 function googleUrl(query: string, language: Language): string {
@@ -70,25 +101,35 @@ function cleanText(text: string): string {
   return decoded.replace(/<[^>]*>?/gm, "").trim();
 }
 
-function normalizeItem(feed: GoogleFeed, raw: Awaited<ReturnType<typeof fetchRssFeed>>[number], index: number, settings: UserSettings): NewsItem {
+function normalizeItem(feed: GoogleFeed, raw: Awaited<ReturnType<typeof fetchRssFeed>>[number], index: number, settings: UserSettings): NewsItem | null {
   const title = cleanText(normalizeTitle(raw.title));
-  
-  let relatedTickers = (settings.watchlist || []).filter((ticker) => new RegExp(`\\b${ticker}\\b`, "i").test(title));
-  
-  if (feed.targetTicker && !relatedTickers.includes(feed.targetTicker)) {
-    relatedTickers.push(feed.targetTicker);
+  const summary = cleanText(raw.description) || "Canlı RSS kaynağından alınan güncel haber sinyali.";
+  const source = raw.source || feed.label;
+  const authority = sourceAuthority(source);
+  const authorityRejection = newsAuthorityRejectionReason({ title, summary, source });
+  if (authorityRejection || authority.score <= 3) {
+    console.warn("[Northstar Source Authority] rejected low-authority item", { source, title, reason: authorityRejection ?? authority.reason });
+    return null;
   }
+  const assignmentKey = `${source}|${authority.tier}|${authority.score}`;
+  if (!loggedSourceAssignments.has(assignmentKey)) {
+    loggedSourceAssignments.add(assignmentKey);
+    console.info("[Northstar Source Authority] assigned", { source, tier: authority.tier, score: authority.score, reason: authority.reason });
+  }
+
+  const relatedTickers = matchedPortfolioTickers(`${title} ${summary}`, settings);
 
   const direct = relatedTickers.length > 0;
   const portfolioFeedNoise = feed.isPortfolioInternal && !direct;
   return {
     id: `${feed.id}-${raw.id || index}`,
     title,
-    summary: cleanText(raw.description) || "Canlı RSS kaynağından alınan güncel haber sinyali.",
+    summary,
     region: feed.region,
     category: relatedTickers.length ? "Markets" : feed.category,
-    source: raw.source || feed.label,
-    sourceTier: "major",
+    source,
+    sourceTier: authority.tier,
+    sourceAuthorityReason: authority.reason,
     sourceUrl: raw.link,
     url: raw.link,
     origin: "live",
@@ -98,10 +139,11 @@ function normalizeItem(feed: GoogleFeed, raw: Awaited<ReturnType<typeof fetchRss
     relevanceScore: direct ? 8 : portfolioFeedNoise ? 2 : 5,
     impactScore: direct ? 7 : portfolioFeedNoise ? 2 : 5,
     urgencyScore: direct ? 6 : 5,
-    sourceReliabilityScore: 8,
+    sourceReliabilityScore: authority.score,
     noiseScore: direct ? 2 : portfolioFeedNoise ? 8 : 4,
     portfolioRelevance: direct ? "Direct" : ["Markets", "Macro", "Politics"].includes(feed.category) ? "Macro" : "Noise",
     relatedTickers,
+    candidateTicker: feed.targetTicker,
   };
 }
 
@@ -112,7 +154,7 @@ export async function fetchGoogleNews(settings: UserSettings): Promise<{ items: 
       const raw = await fetchRssFeed(googleUrl(feed.query, feed.language));
       return {
         isPortfolioInternal: feed.isPortfolioInternal,
-        items: raw.map((item, index) => normalizeItem(feed, item, index, settings)),
+        items: raw.map((item, index) => normalizeItem(feed, item, index, settings)).filter((item): item is NewsItem => item !== null),
         status: { id: feed.id, name: feed.label, enabled: true, type: "RSS", status: "success", lastFetchTime, itemCount: raw.length } satisfies SourceStatus,
       };
     } catch (error) {

@@ -102,7 +102,8 @@ export async function generateDailyBrief(options?: { mode?: DataMode; settings?:
     Math.min(7, settings.density === "Minimal" ? 3 : settings.density === "Detailed" ? 7 : 5),
     resolvedAlerts.map((alert) => alert.whatHappened),
   );
-  const structuredIntelligence = generateStructuredIntelligence(kept, settings, resolvedAlerts, summary.map((item) => item.whatHappened));
+  const promotedTickers = new Set([...resolvedAlerts.map((alert) => alert.ticker), ...summary.flatMap((item) => item.relatedTickers ?? [])]);
+  const structuredIntelligence = generateStructuredIntelligence(kept, settings, resolvedAlerts, summary.map((item) => item.whatHappened), promotedTickers);
   const liveMarkets = await fetchMarketPulse();
   const duplicatesCollapsed = settingsApplied.length - deduplicated.length;
   const clickbaitIgnored = scored.filter((item) => isClickbait(item) && item.classification === "Ignore").length;

@@ -15,6 +15,7 @@ export interface NewsItem {
   category: string;
   source: string;
   sourceTier?: SourceTier;
+  sourceAuthorityReason?: string;
   sourceUrl?: string;
   url?: string;
   origin?: "live" | "mock" | "fallback";
@@ -30,6 +31,7 @@ export interface NewsItem {
   whyShown?: string;
   portfolioRelevance?: PortfolioRelevance;
   relatedTickers?: string[];
+  candidateTicker?: string;
   sourceCount?: number;
   duplicateOf?: string;
   finalScore?: number;
@@ -163,7 +165,7 @@ export interface DailyBrief {
   id: string;
   date: string;
   title: string;
-  summary: Array<{ whatHappened: string; whyItMatters: string; portfolioImpact: string; sources?: Array<{ name: string; url?: string }> }>;
+  summary: Array<{ whatHappened: string; whyItMatters: string; portfolioImpact: string; whatToWatchNext?: string; relatedTickers?: string[]; sources?: Array<{ name: string; url?: string }> }>;
   markets: MarketItem[];
   portfolioSignals: PortfolioSignal[];
   portfolioImpactAlerts?: PortfolioImpactAlert[];

@@ -1,10 +1,21 @@
 import { getSourceReliability } from "@/lib/filtering/score";
 import type { NewsItem } from "@/types";
 
-const rejectedContent = /celebrity|royal family|fashion|lifestyle|travel|recipe|film|music|football|soccer|dating|horoscope|opinion:|commentary|columnist|why .* still haunts|culture war/i;
+const rejectedContent = /celebrity|royal family|fashion|lifestyle|travel|recipe|film|music|football|soccer|dating|horoscope|opinion:|commentary|columnist|why .* still haunts|culture war|interpol|şüpheli|yakalandı|arrested|crime/i;
 const materialAnchor = /econom|ekonomi|inflation|enflasyon|interest rate|faiz|central bank|merkez bankası|bank of england|boe|fed|tcmb|budget|bütçe|tax|vergi|tariff|sanction|yaptırım|regulat|düzenle|trade|ticaret|energy|enerji|oil|petrol|gas|defence|defense|savunma|market|piyasa|borsa|stock|hisse|bond|tahvil|currency|döviz|sterling|sterlin|lira|gdp|growth|büyüme|employment|istihdam|wage|ücret|supply chain|earnings|bilanço|bank|banka|investment|yatırım/i;
 const turkeyMaterialAnchor = /ekonomi|enflasyon|faiz|tcmb|merkez bankası|bütçe|vergi|spk|düzenle|ticaret|ihracat|ithalat|enerji|petrol|savunma|piyasa|borsa istanbul|bist|hisse|tahvil|döviz|lira|büyüme|istihdam|ücret|bilanço|yatırım/i;
 const actionVerb = /raises|cuts|approves|rejects|announces|reports|falls|rises|slows|accelerates|expands|contracts|sanctions|regulates|votes|launches|halts|warns|signals|güçlendi|geriliyor|arttı|azaldı|açıkladı|kararı|indirimi|yükseldi|düştü/i;
+const rejectedNewsAuthority = /tradingview|stocktwits|community post|community analysis|user analysis|user-generated|social commentary/i;
+const communityTitlePattern = /\biçin\b.{0,80}\btarafından\b|piyasa[_\s-]*takipcisi|community prediction|my prediction|trade idea|trading idea/i;
+const hardRejectedLifestyle = /celebrity|lifestyle|entertainment|eğlence|formula 1|football|soccer|horoscope/i;
+
+export function newsAuthorityRejectionReason(item: Pick<NewsItem, "title" | "summary" | "source">): string | undefined {
+  const text = `${item.source} ${item.title} ${item.summary}`;
+  if (hardRejectedLifestyle.test(text)) return "lifestyle, celebrity, entertainment, or sports content";
+  if (rejectedNewsAuthority.test(text)) return "community, social, or user-generated news source";
+  if (communityTitlePattern.test(text)) return "community author or prediction-style analysis";
+  return undefined;
+}
 
 function normalizedTitle(title: string): string {
   return title.toLocaleLowerCase("tr").replace(/[^\p{L}\p{N}\s]/gu, " ").replace(/\s+/g, " ").trim();
@@ -24,6 +35,9 @@ export function isSimilarHeadline(left: string, right: string): boolean {
 
 export function suppressionReason(item: NewsItem): string | undefined {
   const text = `${item.title} ${item.summary}`;
+  const authorityReason = newsAuthorityRejectionReason(item);
+  if (authorityReason) return authorityReason;
+  if (item.sourceTier === "unknown" && item.sourceReliabilityScore <= 3) return "low-authority or unverified publisher";
   if (rejectedContent.test(text) && !materialAnchor.test(text)) return "non-material lifestyle, culture, or opinion content";
   if (item.category === "Politics" && !materialAnchor.test(text)) return "politics without economic, regulatory, market, or sector impact";
   if (!materialAnchor.test(text) && item.portfolioRelevance !== "Direct" && item.portfolioRelevance !== "Sector") return "no identifiable macro, market, regulatory, sector, or portfolio consequence";
@@ -88,6 +102,8 @@ export function qualifyTurkeyItems(items: NewsItem[], max = 3): NewsItem[] {
   const strict = qualifyRegionalItems(turkeyItems);
   const fallback = turkeyItems
     .filter((item) => !rejectedContent.test(`${item.title} ${item.summary}`))
+    .filter((item) => !(item.sourceTier === "unknown" && item.sourceReliabilityScore <= 3))
+    .filter((item) => !newsAuthorityRejectionReason(item))
     .filter((item) => turkeyMaterialAnchor.test(`${item.title} ${item.summary}`))
     .sort((a, b) => regionalIntelligenceRank(b) - regionalIntelligenceRank(a) || (b.finalScore ?? 0) - (a.finalScore ?? 0));
 

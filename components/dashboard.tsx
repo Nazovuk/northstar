@@ -208,7 +208,7 @@ export function Dashboard() {
       <div className="mt-6 space-y-6">
         {activeBrief.summary.slice(0, summaryCount).map((item, i) => (
           <div key={i} className="border-l-2 border-brand/20 pl-5 py-2">
-            <div className="grid md:grid-cols-[1.5fr_1.5fr_1fr] gap-6">
+            <div className="grid md:grid-cols-2 xl:grid-cols-4 gap-6">
               <div>
                 <p className="text-[10px] font-bold uppercase tracking-wider text-muted mb-1.5">What Happened</p>
                 <p className="text-sm font-semibold leading-relaxed">{item.whatHappened}</p>
@@ -229,6 +229,10 @@ export function Dashboard() {
                 <p className="text-[10px] font-bold uppercase tracking-wider text-brand mb-1.5">Portfolio Impact</p>
                 <p className="text-xs font-bold text-brand/80 leading-relaxed">{item.portfolioImpact}</p>
               </div>
+              {item.whatToWatchNext && <div>
+                <p className="text-[10px] font-bold uppercase tracking-wider text-muted mb-1.5">What To Watch Next</p>
+                <p className="text-xs font-semibold text-stone-700 leading-relaxed">{item.whatToWatchNext}</p>
+              </div>}
             </div>
           </div>
         ))}
