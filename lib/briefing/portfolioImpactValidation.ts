@@ -24,6 +24,14 @@ const companyIdentities: Record<string, Omit<CompanyIdentity, "ticker">> = {
   GOOGL: { displayName: "Alphabet", terms: ["googl", "alphabet", "google"] },
 };
 const knownCompanyTickers = Object.keys(companyIdentities);
+const genericImpactPatterns = [
+  /\b(positive|negative|neutral|direct|indirect) impact\b/i,
+  /\brisk pressure\b/i,
+  /\bmay affect markets\b|\bcould influence sentiment\b/i,
+  /\banalyst rating and target revisions may (support|pressure) valuation/i,
+  /\bthe catalyst may change (revenue|operating assumptions)/i,
+  /\bmanagement commentary, target revisions, and sector peer reactions\b/i,
+];
 
 function normalize(value: string): string {
   return value.toLocaleLowerCase("en").replace(/[–—]/g, "-");
@@ -60,6 +68,10 @@ export function headlinePrimaryCompany(text: string, watchedTickers: string[]): 
   return matches[0]?.ticker;
 }
 
+export function isGenericImpactText(text: string): boolean {
+  return genericImpactPatterns.some((pattern) => pattern.test(text));
+}
+
 export function validatePortfolioImpactAlert(alert: PortfolioImpactAlert): { valid: boolean; reason?: string } {
   const requiredFields: Array<[string, string]> = [
     ["whatHappened", alert.whatHappened],
@@ -78,6 +90,9 @@ export function validatePortfolioImpactAlert(alert: PortfolioImpactAlert): { val
     }
     if (field === "portfolioImpact" && /^(direct|indirect|neutral|positive|negative) impact|risk pressure$/i.test(value.trim())) {
       return { valid: false, reason: "portfolioImpact is generic and lacks a concrete consequence" };
+    }
+    if (field !== "whatHappened" && isGenericImpactText(value)) {
+      return { valid: false, reason: `${field} contains generic impact language` };
     }
   }
 

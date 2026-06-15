@@ -1,12 +1,11 @@
 import type { Classification, NewsItem, PortfolioRelevance, SourceTier } from "@/types";
+import { headlineQualityRejectionReason } from "@/lib/filtering/headlineQuality";
 
-const sourceReliability: Record<SourceTier, number> = { official: 10, major: 8, specialist: 7, unknown: 3 };
+const sourceReliability: Record<SourceTier, number> = { official: 10, major: 8, specialist: 5, unknown: 3 };
 const portfolioBoost: Record<PortfolioRelevance, number> = { Direct: 6, Sector: 3, Macro: 1, Noise: -5 };
 const stopWords = new Set(["with", "from", "after", "amid", "over", "says", "will", "more", "what", "that", "this", "into", "için", "sonra", "gündemde", "haberleri", "latest", "news"]);
-const clickbaitPattern = /şok|inanılmaz|kaçırmayın|you won't believe|breaking!|revealed|stuns|surges \d+%|prediction:|will trade at this price|richer than|here's what we see|good stock to buy|and what's next/i;
-
 export function isClickbait(item: NewsItem): boolean {
-  return clickbaitPattern.test(item.title);
+  return Boolean(headlineQualityRejectionReason(item.title));
 }
 
 export function getSourceReliability(item: NewsItem, sourceStates?: Record<string, { enabled: boolean; priority: "High" | "Medium" | "Low" }>): number {
@@ -81,6 +80,7 @@ function explain(item: NewsItem, score: number): Pick<NewsItem, "matchedInterest
 export function filterAndScore(items: NewsItem[], sourceStates?: Record<string, { enabled: boolean; priority: "High" | "Medium" | "Low" }>): NewsItem[] {
   const enabledItems = items.filter(item => {
     if (sourceStates && sourceStates[item.source] && !sourceStates[item.source].enabled) return false;
+    if (isClickbait(item)) return false;
     return true;
   });
   return deduplicateNews(enabledItems, sourceStates).map((item) => {

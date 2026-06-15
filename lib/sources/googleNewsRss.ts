@@ -2,6 +2,8 @@ import type { Language, NewsItem, SourceStatus, UserSettings } from "@/types";
 import { fetchRssFeed } from "./rssClient";
 import { WatchlistRegistry } from "@/types/watchlist";
 import { newsAuthorityRejectionReason } from "@/lib/filtering/intelligenceQuality";
+import { headlineQualityRejectionReason } from "@/lib/filtering/headlineQuality";
+import { sourceAuthority } from "@/lib/sources/sourceAuthority";
 
 interface GoogleFeed {
   id: string;
@@ -14,25 +16,7 @@ interface GoogleFeed {
   isPortfolioInternal?: boolean;
 }
 
-interface SourceAuthority {
-  tier: NonNullable<NewsItem["sourceTier"]>;
-  score: number;
-  reason: string;
-}
-
-const highAuthority = /reuters|bloomberg|financial times|wall street journal|cnbc|marketwatch|sec\b|investor relations|gov\.uk|tcmb|bist|hazine|anadolu ajansı|anadolu agency|ekonomim|kap\b|cnbc-e|foreks|bloomberght/i;
-const mediumAuthority = /yahoo finance|investing\.com|the guardian|bbc|business standard|proactive investors|proactive financial news|cnn türk|the economic times|marketbeat|investor's business daily|zacks investment research|tikr\.com/i;
-const lowAuthority = /seeking alpha|stocktwits|benzinga|motley fool|msn|tradingview/i;
 const loggedSourceAssignments = new Set<string>();
-
-function sourceAuthority(source: string): SourceAuthority {
-  const sourceName = source.trim().toLowerCase();
-  const isDunya = sourceName === "dünya" || sourceName.startsWith("dünya gazetesi");
-  if (highAuthority.test(source) || isDunya) return { tier: /sec\b|investor relations|gov\.uk|tcmb|bist|hazine|kap\b/i.test(source) ? "official" : "major", score: /sec\b|investor relations|gov\.uk|tcmb|bist|hazine|kap\b/i.test(source) ? 10 : 9, reason: "recognised official or high-authority editorial source" };
-  if (mediumAuthority.test(source)) return { tier: "specialist", score: 6, reason: "recognised medium-authority editorial or financial source" };
-  if (lowAuthority.test(source)) return { tier: "unknown", score: 2, reason: "low-authority, contributor, syndicated, or community-prone source" };
-  return { tier: "unknown", score: 3, reason: "publisher is not present in the source authority registry" };
-}
 
 function matchedPortfolioTickers(text: string, settings: UserSettings): string[] {
   const normalized = text.toLowerCase();
@@ -101,14 +85,24 @@ function cleanText(text: string): string {
   return decoded.replace(/<[^>]*>?/gm, "").trim();
 }
 
-function normalizeItem(feed: GoogleFeed, raw: Awaited<ReturnType<typeof fetchRssFeed>>[number], index: number, settings: UserSettings): NewsItem | null {
+function normalizeItem(
+  feed: GoogleFeed,
+  raw: Awaited<ReturnType<typeof fetchRssFeed>>[number],
+  index: number,
+  settings: UserSettings,
+  rejected: { clickbait: number; source: number },
+): NewsItem | null {
   const title = cleanText(normalizeTitle(raw.title));
   const summary = cleanText(raw.description) || "Canlı RSS kaynağından alınan güncel haber sinyali.";
   const source = raw.source || feed.label;
   const authority = sourceAuthority(source);
   const authorityRejection = newsAuthorityRejectionReason({ title, summary, source });
-  if (authorityRejection || authority.score <= 3) {
-    console.warn("[Northstar Source Authority] rejected low-authority item", { source, title, reason: authorityRejection ?? authority.reason });
+  const headlineRejection = headlineQualityRejectionReason(title);
+  if (authorityRejection || headlineRejection || authority.score <= 3) {
+    if (headlineRejection) rejected.clickbait += 1;
+    else rejected.source += 1;
+    console.warn("[Northstar Source Authority] rejected item", { source, title, reason: authorityRejection ?? headlineRejection ?? authority.reason });
+    if (headlineRejection) console.warn("[Northstar Headline Quality] rejected", { source, title, reason: headlineRejection });
     return null;
   }
   const assignmentKey = `${source}|${authority.tier}|${authority.score}`;
@@ -147,20 +141,28 @@ function normalizeItem(feed: GoogleFeed, raw: Awaited<ReturnType<typeof fetchRss
   };
 }
 
-export async function fetchGoogleNews(settings: UserSettings): Promise<{ items: NewsItem[]; statuses: SourceStatus[] }> {
+export async function fetchGoogleNews(settings: UserSettings): Promise<{ items: NewsItem[]; statuses: SourceStatus[]; qualityStats: { rejected: number; clickbaitRejected: number; sourceRejected: number } }> {
   const results = await Promise.all(feeds(settings).map(async (feed) => {
     const lastFetchTime = new Date().toISOString();
     try {
       const raw = await fetchRssFeed(googleUrl(feed.query, feed.language));
+      const rejected = { clickbait: 0, source: 0 };
+      const normalized = raw.map((item, index) => normalizeItem(feed, item, index, settings, rejected)).filter((item): item is NewsItem => item !== null);
       return {
         isPortfolioInternal: feed.isPortfolioInternal,
-        items: raw.map((item, index) => normalizeItem(feed, item, index, settings)).filter((item): item is NewsItem => item !== null),
+        items: normalized,
+        rejected: raw.length - normalized.length,
+        clickbaitRejected: rejected.clickbait,
+        sourceRejected: rejected.source,
         status: { id: feed.id, name: feed.label, enabled: true, type: "RSS", status: "success", lastFetchTime, itemCount: raw.length } satisfies SourceStatus,
       };
     } catch (error) {
       return {
         isPortfolioInternal: feed.isPortfolioInternal,
         items: [],
+        rejected: 0,
+        clickbaitRejected: 0,
+        sourceRejected: 0,
         status: { id: feed.id, name: feed.label, enabled: true, type: "RSS", status: "unavailable", lastFetchTime, itemCount: 0, error: error instanceof Error ? error.message : "RSS unavailable" } satisfies SourceStatus,
       };
     }
@@ -168,6 +170,11 @@ export async function fetchGoogleNews(settings: UserSettings): Promise<{ items: 
   
   return { 
     items: results.flatMap((result) => result.items), 
-    statuses: results.filter(r => !r.isPortfolioInternal).map((result) => result.status) 
+    statuses: results.filter(r => !r.isPortfolioInternal).map((result) => result.status),
+    qualityStats: {
+      rejected: results.reduce((total, result) => total + result.rejected, 0),
+      clickbaitRejected: results.reduce((total, result) => total + result.clickbaitRejected, 0),
+      sourceRejected: results.reduce((total, result) => total + result.sourceRejected, 0),
+    },
   };
 }

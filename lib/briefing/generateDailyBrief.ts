@@ -2,6 +2,8 @@ import { applyPortfolioRelevance } from "@/lib/filtering/portfolio";
 import { deduplicateNews, filterAndScore, isClickbait } from "@/lib/filtering/score";
 import { qualifyRegionalItems, qualifyTurkeyItems, suppressionReason } from "@/lib/filtering/intelligenceQuality";
 import { generatePortfolioSignals, generateSummary, generateVerdict, generateStructuredIntelligence } from "@/lib/briefing/intelligence";
+import { isGenericImpactText } from "@/lib/briefing/portfolioImpactValidation";
+import { specificConsequence } from "@/lib/filtering/intelligenceQuality";
 import { fetchMarketPulse } from "@/lib/sources/marketData";
 import { brief as mockBrief, defaultSettings } from "@/lib/mock-data/data";
 import { fetchGoogleNews } from "@/lib/sources/googleNewsRss";
@@ -56,6 +58,8 @@ export async function generateDailyBrief(options?: { mode?: DataMode; settings?:
   const settings = { ...defaultSettings, ...options?.settings };
   let rawItems: NewsItem[] = [];
   let sourceStatuses: SourceStatus[] = [];
+  let sourceQualityRejected = 0;
+  let sourceClickbaitRejected = 0;
 
   if (mode === "mock") {
     rawItems = mockBrief.news.map(i => ({ ...i, origin: i.origin ?? "mock" } as NewsItem));
@@ -64,6 +68,8 @@ export async function generateDailyBrief(options?: { mode?: DataMode; settings?:
     const live = await fetchGoogleNews(settings);
     rawItems = live.items.map(i => ({ ...i, origin: "live" } as NewsItem));
     sourceStatuses = [...live.statuses, ...disabledStatuses()];
+    sourceQualityRejected = live.qualityStats.rejected;
+    sourceClickbaitRejected = live.qualityStats.clickbaitRejected;
     // No mock data in hybrid/production mode
   }
 
@@ -106,9 +112,10 @@ export async function generateDailyBrief(options?: { mode?: DataMode; settings?:
   const structuredIntelligence = generateStructuredIntelligence(kept, settings, resolvedAlerts, summary.map((item) => item.whatHappened), promotedTickers);
   const liveMarkets = await fetchMarketPulse();
   const duplicatesCollapsed = settingsApplied.length - deduplicated.length;
-  const clickbaitIgnored = scored.filter((item) => isClickbait(item) && item.classification === "Ignore").length;
+  const clickbaitIgnored = sourceClickbaitRejected + settingsApplied.filter(isClickbait).length;
   const qualitySuppressed = kept.filter((item) => suppressionReason(item)).length;
   const lowValueIgnored = scored.filter((item) => !isClickbait(item) && item.classification === "Ignore").length + qualitySuppressed;
+  const genericImpactIgnored = kept.filter((item) => isGenericImpactText(specificConsequence(item) ?? "")).length;
 
 
   return {
@@ -141,7 +148,7 @@ export async function generateDailyBrief(options?: { mode?: DataMode; settings?:
         mustKnow: scored.filter((item) => item.classification === "Must Know").length,
       },
       verdict: generateVerdict(kept, liveMarkets, mockBrief.intelligenceStates?.find((state) => state.id === "risk")?.value),
-      noiseSummary: { rawItemsScanned: rawCount, duplicatesCollapsed, lowValueIgnored, clickbaitIgnored, qualitySuppressed, finalItemsShown: qualifiedRegional.length },
+      noiseSummary: { rawItemsScanned: rawCount, duplicatesCollapsed, lowValueIgnored, clickbaitIgnored, qualitySuppressed: qualitySuppressed + sourceQualityRejected, genericImpactIgnored, finalItemsShown: qualifiedRegional.length },
     },
   };
 }

@@ -1,6 +1,7 @@
 import type { Impact, MarketItem, NewsItem, NorthstarVerdict, PortfolioSignal, UserSettings, CatalystType, Sentiment, ConfidenceBadge } from "@/types";
 import { hasSpecificIntelligence, isSimilarHeadline, specificConsequence, specificWatchNext } from "@/lib/filtering/intelligenceQuality";
-import { getCompanyIdentity, headlinePrimaryCompany, referencesCompany, validatePortfolioImpactAlerts } from "@/lib/briefing/portfolioImpactValidation";
+import { getCompanyIdentity, headlinePrimaryCompany, isGenericImpactText, referencesCompany, validatePortfolioImpactAlerts } from "@/lib/briefing/portfolioImpactValidation";
+import { isInstitutionalHeadline } from "@/lib/filtering/headlineQuality";
 
 const priority = (item: NewsItem) => item.portfolioRelevance === "Direct" ? 0 : item.category === "Markets" ? 1 : item.region === "UK" ? 2 : item.region === "Türkiye" ? 3 : 4;
 const sourceTierScore = { official: 10, major: 9, specialist: 6, unknown: 3 } as const;
@@ -24,11 +25,60 @@ function recencyPoints(item: NewsItem): number {
 }
 
 function catalystSpecificityPoints(title: string, strengthValue: number): number {
-  if (/sec filing|form 4|regulatory approval|earnings beat|earnings miss|guidance/i.test(title)) return 25;
-  if (/quarterly results|q[1-4] results|record q[1-4]|acquisition|contract win|defence order|defense order|navy deal/i.test(title)) return 23;
-  if (/upgrade|downgrade|price target|target reset|analyst target/i.test(title)) return 20;
-  if (/investment|expansion|product launch/i.test(title)) return 18;
-  return Math.round((strengthValue / 100) * 25);
+  if (/sec filing|form 4|regulatory approval|earnings beat|earnings miss|guidance/i.test(title)) return 20;
+  if (/quarterly results|q[1-4] results|record q[1-4]|acquisition|contract win|defence order|defense order|navy deal/i.test(title)) return 18;
+  if (/upgrade|downgrade|price target|target reset|analyst target/i.test(title)) return 15;
+  if (/investment|expansion|product launch/i.test(title)) return 13;
+  return Math.round((strengthValue / 100) * 20);
+}
+
+function portfolioRelevancePoints(item: NewsItem): number {
+  return item.portfolioRelevance === "Direct" ? 10 : item.portfolioRelevance === "Sector" ? 7 : item.portfolioRelevance === "Macro" ? 4 : 0;
+}
+
+export function confidenceAudit(alerts: import("@/types").PortfolioImpactAlert[]): Record<number, number> {
+  const distribution = alerts.reduce<Record<number, number>>((counts, alert) => {
+    counts[alert.confidence] = (counts[alert.confidence] ?? 0) + 1;
+    return counts;
+  }, {});
+  if (alerts.length && Object.values(distribution).some((count) => count / alerts.length > 0.5)) {
+    console.warn("[Northstar Confidence Audit] WARNING: more than 50% of Portfolio Impact cards share a confidence value", { distribution, cardCount: alerts.length });
+  }
+  return distribution;
+}
+
+interface CompanyReasoning {
+  whyItMatters: string;
+  portfolioImpact: string;
+  watchNext: string;
+}
+
+function isMaterialCompanyCatalyst(title: string): boolean {
+  if (/\b(stake (?:raised|lowered)|shares? (?:bought|sold)|makes? new investment|investment group|asset management|capital management|wealth management)\b/i.test(title)) return false;
+  if (/\b(stock rises|stock falls|outperforms market|underperforms market|ex-dividend|52-week high|year-to-date decline)\b/i.test(title)) return false;
+  return /earnings|revenue|guidance|contract|order|acquisition|merger|regulat|sec filing|form 4|approval|investigation|lawsuit|product|launch|expansion|investment|upgrade|downgrade|price target|data cent|gpu|medical cost|defence|defense|navy|partnership/i.test(title);
+}
+
+function companyReasoning(ticker: string, headline: string): CompanyReasoning {
+  const company = getCompanyIdentity(ticker).displayName;
+  const lower = headline.toLowerCase();
+  const capitalMarkets = /upgrade|downgrade|price target|stake|shares|investment group|rating/i.test(lower);
+  const profiles: Record<string, { driver: string; consequence: string; watch: string }> = {
+    AMD: { driver: "GPU roadmap, accelerator demand, and hyperscaler adoption", consequence: "forward data-centre revenue and gross-margin expectations", watch: "MI-series orders, hyperscaler deployments, and management data-centre guidance" },
+    NBIS: { driver: "GPU-cloud utilisation, European AI demand, and data-centre expansion", consequence: "capacity utilisation and expansion-return assumptions", watch: "contracted capacity, utilisation, and data-centre commissioning milestones" },
+    DELL: { driver: "AI-server backlog, enterprise demand, and server margins", consequence: "Infrastructure Solutions revenue and margin expectations", watch: "AI-server backlog conversion, order growth, and segment margin guidance" },
+    RR: { driver: "civil-aerospace flying hours, defence orders, and engine-service economics", consequence: "free-cash-flow and long-term earnings expectations", watch: "large-engine flying hours, defence order intake, and cash-flow guidance" },
+    UNH: { driver: "medical-cost trends, reimbursement, and regulatory exposure", consequence: "benefit-ratio, earnings-guidance, and valuation-multiple assumptions", watch: "medical-cost ratio, Medicare policy updates, and guidance revisions" },
+    ONDS: { driver: "drone-system orders, contract conversion, and deployment pace", consequence: "revenue-conversion and funding-runway assumptions", watch: "firm order conversion, customer deployments, and cash runway" },
+    TEM: { driver: "clinical adoption, testing volume, and healthcare-data monetisation", consequence: "revenue-growth and operating-leverage assumptions", watch: "testing volumes, health-system contracts, and guidance" },
+  };
+  const profile = profiles[ticker] ?? { driver: "company-specific operating catalyst", consequence: "revenue and earnings expectations", watch: "management guidance and disclosed operating milestones" };
+  const cause = capitalMarkets ? `The ${headline} capital-markets catalyst must be tested against ${profile.driver}` : `${headline} changes assumptions around ${profile.driver}`;
+  return {
+    whyItMatters: `${company}: ${cause}; it can reset ${profile.consequence}.`,
+    portfolioImpact: `${company}: ${profile.consequence} may change as the catalyst is incorporated. Position weight unavailable.`,
+    watchNext: `${company}: Watch ${profile.watch}.`,
+  };
 }
 
 function whyItMatters(item: NewsItem): string {
@@ -40,11 +90,23 @@ function whyItMatters(item: NewsItem): string {
   return "Küresel risk görünümünü değiştirebileceği için yakından izlenmeli.";
 }
 
+function sameExecutiveStory(left: string, right: string): boolean {
+  if (isSimilarHeadline(left, right)) return true;
+  const sharedTopic = ["iran", "fed", "tcmb", "boe", "oil", "ukraine"].find((topic) =>
+    left.toLowerCase().includes(topic) && right.toLowerCase().includes(topic)
+  );
+  const bothMarketWraps = /market|futures|stocks|bonds|oil/i.test(left) && /market|futures|stocks|bonds|oil/i.test(right);
+  return Boolean(sharedTopic && bothMarketWraps);
+}
+
 export function generateSummary(items: NewsItem[], max = 7, excludedTitles: string[] = []): Array<{ whatHappened: string; whyItMatters: string; portfolioImpact: string; whatToWatchNext: string; relatedTickers?: string[]; sources: Array<{ name: string; url?: string }> }> {
   const sorted = [...items].sort((a, b) => priority(a) - priority(b) || (b.finalScore ?? 0) - (a.finalScore ?? 0));
   const selected: NewsItem[] = [];
   const available = sorted.filter((item) =>
     !excludedTitles.some((title) => isSimilarHeadline(title, item.title)) &&
+    isInstitutionalHeadline(item.title) &&
+    sourceQualityScore(item) >= 6 &&
+    (item.portfolioRelevance !== "Direct" || (item.relatedTickers?.length === 1 && isMaterialCompanyCatalyst(item.title))) &&
     Boolean(specificConsequence(item)) &&
     Boolean(specificWatchNext(item))
   );
@@ -56,24 +118,30 @@ export function generateSummary(items: NewsItem[], max = 7, excludedTitles: stri
     (item: NewsItem) => item.region === "Dünya",
   ];
   for (const matches of buckets) {
-    const candidate = available.find((item) => matches(item) && !selected.includes(item));
+    const candidate = available.find((item) =>
+      matches(item) &&
+      !selected.includes(item) &&
+      !selected.some((chosen) => sameExecutiveStory(chosen.title, item.title))
+    );
     if (candidate) selected.push(candidate);
   }
   for (const item of available) {
     if (selected.length >= max) break;
     const repeatsTicker = item.relatedTickers?.some((ticker) => selected.some((chosen) => chosen.relatedTickers?.includes(ticker)));
-    if (!selected.includes(item) && !repeatsTicker) selected.push(item);
+    const repeatsStory = selected.some((chosen) => sameExecutiveStory(chosen.title, item.title));
+    if (!selected.includes(item) && !repeatsTicker && !repeatsStory) selected.push(item);
   }
   return selected.slice(0, max).map((item) => {
-    const consequence = specificConsequence(item)!;
-    const watchNext = specificWatchNext(item)!;
     const entity = item.relatedTickers?.join(", ") || item.region;
+    const directReasoning = item.portfolioRelevance === "Direct" && item.relatedTickers?.length === 1
+      ? companyReasoning(item.relatedTickers[0], item.title)
+      : undefined;
+    const consequence = directReasoning?.whyItMatters ?? specificConsequence(item)!;
+    const watchNext = directReasoning?.watchNext ?? specificWatchNext(item)!;
     return {
       whatHappened: item.title,
-      whyItMatters: consequence,
-      portfolioImpact: item.portfolioRelevance === "Direct"
-        ? `${entity}: ${consequence} Position weight not available; impact assessed from catalyst strength and company relevance.`
-        : `${entity}: ${consequence}`,
+      whyItMatters: `${entity} → ${consequence}`,
+      portfolioImpact: directReasoning?.portfolioImpact ?? `${entity}: ${consequence}`,
       whatToWatchNext: watchNext,
       relatedTickers: item.relatedTickers,
       sources: [{ name: item.source, url: item.url || item.sourceUrl }]
@@ -278,8 +346,6 @@ export function generatePortfolioImpactAlerts(items: NewsItem[], settings: UserS
 
   for (const ticker of settings.watchlist) {
     const companyInfo = companyDictionary[ticker] || { names: [], aliases: [] };
-    const company = getCompanyIdentity(ticker);
-    
     // Candidates are now all items because we enforce strict matching below
     for (const item of items) {
       const t = item.title.toLowerCase();
@@ -303,6 +369,10 @@ export function generatePortfolioImpactAlerts(items: NewsItem[], settings: UserS
             reason: "ticker and headline company mismatch",
           });
         }
+        continue;
+      }
+      if (!isInstitutionalHeadline(item.title) || !isMaterialCompanyCatalyst(item.title)) {
+        console.warn("[Northstar Portfolio Impact Validation] rejected non-material company headline", { ticker, headline: item.title });
         continue;
       }
 
@@ -342,18 +412,20 @@ export function generatePortfolioImpactAlerts(items: NewsItem[], settings: UserS
       const catalystSpecificity = catalystSpecificityPoints(t, strengthValue);
       const confidenceInputs = {
         sourceQuality,
-        sourceQualityPoints: Math.round((sourceQuality / 10) * 35),
+        sourceQualityPoints: Math.round((sourceQuality / 10) * 30),
         sourceCount,
         sourceCountPoints: Math.min(20, sourceCount * 5),
         ageHours: ageHours(item) ?? null,
         recencyPoints: freshness,
         catalystSpecificityPoints: catalystSpecificity,
+        portfolioRelevancePoints: portfolioRelevancePoints(item),
       };
       const confidence = Math.max(0, Math.min(100,
         confidenceInputs.sourceQualityPoints +
         confidenceInputs.sourceCountPoints +
         confidenceInputs.recencyPoints +
-        confidenceInputs.catalystSpecificityPoints
+        confidenceInputs.catalystSpecificityPoints +
+        confidenceInputs.portfolioRelevancePoints
       ));
       console.info("[Northstar Portfolio Impact Confidence]", { ticker, headline: item.title, ...confidenceInputs, confidence });
 
@@ -369,20 +441,20 @@ export function generatePortfolioImpactAlerts(items: NewsItem[], settings: UserS
         if (/ban|restriction|miss|cut|downgrade|lawsuit|probe|fraud|delist|collapse|disruption/i.test(t)) direction = "Negative";
         else if (/beat|raise|upgrade|approval|win|launch/i.test(t)) direction = "Positive";
 
-        const consequence = impactType === "Capital Markets"
-          ? `Analyst rating and target revisions may ${direction === "Negative" ? "pressure" : "support"} valuation expectations and near-term share demand.`
-          : impactType === "Earnings"
-            ? `The catalyst may change revenue, earnings, or integration expectations used in valuation models.`
-            : `The catalyst may change operating assumptions, risk premium, and valuation expectations.`;
+        const reasoning = companyReasoning(ticker, item.title);
+        if (!isInstitutionalHeadline(item.title) || [reasoning.whyItMatters, reasoning.portfolioImpact, reasoning.watchNext].some(isGenericImpactText)) {
+          console.warn("[Northstar Portfolio Impact Validation] generic or clickbait candidate discarded", { ticker, headline: item.title });
+          continue;
+        }
         const candidate: AlertCandidate = {
           alert: {
           id: `${ticker}-${item.id}`,
           ticker,
           priority: score >= 90 || strengthLabel === "Critical" ? "CRITICAL" : "HIGH",
           whatHappened: cleanNarrativeText(item.title),
-          whyItMatters: `${company.displayName}: ${consequence}`,
-          portfolioImpact: `${company.displayName}: ${consequence} Position weight not available; impact assessed from catalyst strength and company relevance.`,
-          whatToWatchNext: `Monitor ${company.displayName} management commentary, target revisions, and sector peer reactions.`,
+          whyItMatters: reasoning.whyItMatters,
+          portfolioImpact: reasoning.portfolioImpact,
+          whatToWatchNext: reasoning.watchNext,
           confidence,
           impactDirection: direction,
           impactStrength: strengthLabel,
@@ -420,13 +492,7 @@ export function generatePortfolioImpactAlerts(items: NewsItem[], settings: UserS
     }
     return primary;
   });
-  const distribution = selected.reduce<Record<number, number>>((counts, alert) => {
-    counts[alert.confidence] = (counts[alert.confidence] ?? 0) + 1;
-    return counts;
-  }, {});
-  if (selected.length && Object.values(distribution).some((count) => count / selected.length > 0.5)) {
-    console.warn("WARNING: confidence distribution collapsed", { distribution, cardCount: selected.length });
-  }
+  confidenceAudit(selected);
   return validatePortfolioImpactAlerts(selected.sort((a, b) => b.confidence - a.confidence || b.score - a.score), "server");
 }
 
@@ -499,6 +565,9 @@ export function generateStructuredIntelligence(
       return null;
     }
     if (!hasSpecificIntelligence(item)) return null;
+    if (!isInstitutionalHeadline(item.title)) return null;
+    if (sourceQualityScore(item) < 6) return null;
+    if (item.portfolioRelevance === "Direct" && !isMaterialCompanyCatalyst(item.title)) return null;
 
     let portfolioImpact: "Direct" | "Indirect" | "None" = "None";
     const isPortfolioMatched = item.portfolioRelevance === "Direct" || settings.watchlist.some(t => item.relatedTickers?.includes(t) || item.title.includes(t));
@@ -557,6 +626,7 @@ export function generateStructuredIntelligence(
     );
     
     if (hasBannedPhrase) return null;
+    if (isGenericImpactText(whyItMatters) || isGenericImpactText(watchNext)) return null;
 
     // 3. STRICT CONTENT REQUIREMENT (Must have substance)
     if (!whyItMatters || !watchNext || watchNext.length < 15 || whyItMatters.length < 15) {
