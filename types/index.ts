@@ -115,11 +115,12 @@ export interface NoiseSummary {
 
 export interface EconomicEvent {
   id: string;
+  title: string;
   date: string;
   time: string;
   country: string;
   event: string;
-  importance: "High" | "Medium" | "Low";
+  importance: "HIGH" | "MEDIUM" | "LOW";
   period: "Today" | "This week" | "Upcoming";
   source: string;
   sourceUrl?: string;
@@ -127,14 +128,19 @@ export interface EconomicEvent {
   status: "live" | "stale" | "unavailable";
   eventDate: string;
   timezone: "Europe/London";
+  category: EconomicEventCategory;
 }
 
+export type EconomicEventCategory = "rates" | "inflation" | "growth" | "jobs" | "earnings" | "central-bank" | "energy" | "other";
+
 export interface EconomicCalendarDiagnostics {
+  providersAttempted?: number;
   rawEventsFound: number;
   rejectedStale: number;
   rejectedGuessed: number;
   rejectedMissingTimestamp: number;
   rejectedMock: number;
+  rejectedDuplicates?: number;
   unavailableSources: number;
   finalShown: number;
 }
