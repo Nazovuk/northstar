@@ -4,6 +4,7 @@ export type Language = "tr" | "en";
 export type SourceTier = "official" | "major" | "specialist" | "unknown";
 export type PortfolioRelevance = "Direct" | "Sector" | "Macro" | "Noise";
 export type DataMode = "mock" | "live" | "hybrid";
+export type SignalTier = "CRITICAL" | "HIGH" | "WATCHLIST" | "REJECT";
 export type SourceFetchStatus = "success" | "unavailable" | "disabled" | "fallback";
 export type SourceKind = "RSS" | "API" | "official" | "mock";
 
@@ -36,6 +37,8 @@ export interface NewsItem {
   duplicateOf?: string;
   finalScore?: number;
   classification?: Classification;
+  signalConfidence?: number;
+  signalTier?: SignalTier;
 }
 
 export interface MarketItem {
@@ -106,6 +109,8 @@ export interface NoiseSummary {
   finalItemsShown: number;
   qualitySuppressed?: number;
   genericImpactIgnored?: number;
+  lowAuthorityIgnored?: number;
+  tickerMismatchIgnored?: number;
 }
 
 export interface EconomicEvent {
@@ -162,6 +167,16 @@ export interface PortfolioImpactAlert {
   score: number;
 }
 
+export interface WatchlistSignal {
+  id: string;
+  headline: string;
+  whyItMatters: string;
+  watchNext: string;
+  confidence: number;
+  tier: "WATCHLIST";
+  sources?: Array<{ name: string; url?: string }>;
+}
+
 export interface DailyBrief {
   id: string;
   date: string;
@@ -170,6 +185,7 @@ export interface DailyBrief {
   markets: MarketItem[];
   portfolioSignals: PortfolioSignal[];
   portfolioImpactAlerts?: PortfolioImpactAlert[];
+  watchlistSignals?: WatchlistSignal[];
   news: NewsItem[];
   events: EconomicEvent[];
   stats: { scanned: number; kept: number; ignored: number; mustKnow: number };
@@ -242,6 +258,7 @@ export interface StructuredIntelligenceItem {
   portfolioImpact: "Direct" | "Indirect" | "None";
   watchNext: string;
   confidence: number;
+  tier?: Exclude<SignalTier, "REJECT">;
   sources?: Array<{ name: string; url?: string }>;
 }
 

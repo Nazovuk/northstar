@@ -246,6 +246,27 @@ export function Dashboard() {
       </div>
     </section>
 
+    {/* 4.5. Watchlist Signals */}
+    {activeBrief.watchlistSignals && activeBrief.watchlistSignals.length > 0 && (
+      <section className="card overflow-hidden border-brand/20 bg-white p-5 sm:p-8">
+        <SectionHeader kicker="02 · Lower-conviction developments" title="Watchlist Signals" />
+        <div className="mt-6 divide-y divide-line">
+          {activeBrief.watchlistSignals.map((item) => (
+            <article key={item.id} className="py-4 first:pt-0 last:pb-0">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-sm font-bold leading-snug">{item.headline}</h3>
+                <span className="rounded-full bg-accent/50 px-2 py-1 text-[9px] font-bold uppercase tracking-wide text-brand">WATCHLIST · {item.confidence}</span>
+              </div>
+              <div className="mt-3 grid gap-3 md:grid-cols-2">
+                <div><p className="text-[10px] font-bold uppercase tracking-wide text-muted">Why It Matters</p><p className="mt-1 text-xs leading-relaxed text-stone-700">{item.whyItMatters}</p></div>
+                <div><p className="text-[10px] font-bold uppercase tracking-wide text-muted">Watch Next</p><p className="mt-1 text-xs font-semibold leading-relaxed text-stone-700">{item.watchNext}</p></div>
+              </div>
+            </article>
+          ))}
+        </div>
+      </section>
+    )}
+
     {/* 3.5. Structured Intelligence Brief */}
     {activeBrief.structuredIntelligence && activeBrief.structuredIntelligence.length > 0 && (
       <section className="card overflow-hidden border-brand/20 bg-white p-5 sm:p-8">

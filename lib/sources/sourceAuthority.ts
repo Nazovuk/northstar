@@ -8,8 +8,8 @@ export interface SourceAuthority {
 }
 
 const official = /sec\b|fed\b|federal reserve|bank of england|boe\b|ecb\b|tcmb|bist|kap\b|gov\.uk|investor relations/i;
-const tier1 = /reuters|bloomberg|financial times|ft\.com|wall street journal|wsj|anadolu ajansı|anadolu agency|dünya|ekonomim/i;
-const tier2 = /marketwatch|investing\.com|cnbc|barron'?s|bbc|the guardian|cnn türk|foreks/i;
+const tier1 = /reuters|bloomberg|(^|[/·]\s*)financial times($|\s*[/·])|ft\.com|wall street journal|wsj|associated press|ap news|the economist|anadolu ajansı|anadolu agency|dünya|ekonomim/i;
+const tier2 = /marketwatch|investing\.com|cnbc|barron'?s|bbc|the guardian|the independent|the times|cnn\b|sky news|nikkei|business standard|the economic times|politico|business wire|globenewswire|pr newswire|cnn türk|foreks/i;
 const tier3 = /seeking alpha|yahoo finance|motley fool|marketbeat|zacks|proactive/i;
 const rejected = /tradingview|stocktwits|community posts?|community analysis|forum|user analysis|user-generated|social commentary|trade idea/i;
 

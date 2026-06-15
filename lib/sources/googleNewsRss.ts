@@ -35,10 +35,16 @@ function googleUrl(query: string, language: Language): string {
 
 function feeds(settings: UserSettings): GoogleFeed[] {
   const baseFeeds: GoogleFeed[] = [
-    { id: "google-uk", label: "Google News · UK", query: "UK economy OR UK politics when:1d", region: "UK", category: "Politics", language: "en" },
-    { id: "google-tr", label: "Google News · Türkiye", query: "Türkiye ekonomi OR TCMB OR Borsa İstanbul when:1d", region: "Türkiye", category: "Macro", language: "tr" },
-    { id: "google-world", label: "Google News · Dünya", query: "world economy geopolitics when:1d", region: "Dünya", category: "Politics", language: "en" },
-    { id: "google-markets", label: "Google News · Piyasalar", query: "global markets stocks bonds oil when:1d", region: "Dünya", category: "Markets", language: "en" },
+    { id: "google-uk", label: "Google News · UK", query: "UK economy OR Bank of England OR UK regulation OR UK trade OR UK budget OR UK business when:3d", region: "UK", category: "Politics", language: "en" },
+    { id: "google-uk-institutional", label: "Google News · UK Institutional", query: "(GOV.UK OR Bank of England OR ONS) (economy OR regulation OR trade OR budget) when:3d", region: "UK", category: "Macro", language: "en" },
+    { id: "google-tr", label: "Google News · Türkiye", query: "TCMB OR BIST OR Türkiye inflation OR Türkiye economy OR Türkiye regulation OR Türkiye trade when:3d", region: "Türkiye", category: "Macro", language: "tr" },
+    { id: "google-tr-institutional", label: "Google News · Türkiye Kurumsal", query: "(TCMB OR TÜİK OR KAP OR Borsa İstanbul) (faiz OR enflasyon OR büyüme OR düzenleme OR bilanço) when:3d", region: "Türkiye", category: "Macro", language: "tr" },
+    { id: "google-world", label: "Google News · Dünya", query: "Federal Reserve OR ECB OR global economy OR sanctions OR tariffs OR energy supply when:3d", region: "Dünya", category: "Politics", language: "en" },
+    { id: "google-world-institutional", label: "Google News · Global Institutions", query: "(Federal Reserve OR ECB OR IMF OR World Bank) (rates OR inflation OR growth OR regulation) when:3d", region: "Dünya", category: "Macro", language: "en" },
+    { id: "google-markets", label: "Google News · Piyasalar", query: "global markets OR bonds OR oil OR earnings OR regulation when:3d", region: "Dünya", category: "Markets", language: "en" },
+    { id: "google-markets-institutional", label: "Google News · Institutional Markets", query: "(Reuters OR Bloomberg OR Financial Times) (markets OR bonds OR oil OR earnings OR regulation) when:3d", region: "Dünya", category: "Markets", language: "en" },
+    { id: "google-reuters", label: "Google News · Reuters", query: "Reuters (economy OR markets OR business OR regulation OR trade) when:3d", region: "Dünya", category: "Markets", language: "en" },
+    { id: "google-ap", label: "Google News · AP", query: "Associated Press (economy OR markets OR business OR regulation OR trade) when:3d", region: "Dünya", category: "Macro", language: "en" },
   ];
 
   if (settings.portfolioEnabled && settings.watchlist && settings.watchlist.length > 0) {

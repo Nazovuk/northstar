@@ -58,6 +58,10 @@ export function deduplicateNews(items: NewsItem[], sourceStates?: Record<string,
     const preferred = [...cluster].sort((a, b) => cleanHeadlineScore(b, sourceStates) - cleanHeadlineScore(a, sourceStates))[0];
     return {
       ...preferred,
+      sourceReliabilityScore: Math.max(...cluster.map((item) => getSourceReliability(item, sourceStates))),
+      sourceTier: cluster.some((item) => item.sourceTier === "official") ? "official"
+        : cluster.some((item) => item.sourceTier === "major") ? "major"
+          : cluster.some((item) => item.sourceTier === "specialist") ? "specialist" : "unknown",
       sourceCount: cluster.reduce((sum, item) => sum + (item.sourceCount ?? 1), 0),
       source: Array.from(new Set(cluster.flatMap((item) => item.source.split(" / ")))).slice(0, 4).join(" / "),
     };
