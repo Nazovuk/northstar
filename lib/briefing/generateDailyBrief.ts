@@ -7,6 +7,7 @@ import { specificConsequence } from "@/lib/filtering/intelligenceQuality";
 import { fetchMarketPulse } from "@/lib/sources/marketData";
 import { brief as mockBrief, defaultSettings } from "@/lib/mock-data/data";
 import { fetchGoogleNews } from "@/lib/sources/googleNewsRss";
+import { fetchVerifiedEconomicCalendar } from "@/lib/sources/economicCalendar";
 import { sourceConnectors } from "@/lib/sources";
 import type { BriefGenerationResult, DataMode, NewsItem, SourceStatus, UserSettings } from "@/types";
 
@@ -114,6 +115,7 @@ export async function generateDailyBrief(options?: { mode?: DataMode; settings?:
   const promotedTickers = new Set([...resolvedAlerts.map((alert) => alert.ticker), ...summary.flatMap((item) => item.relatedTickers ?? [])]);
   const structuredIntelligence = generateStructuredIntelligence(kept, settings, resolvedAlerts, summary.map((item) => item.whatHappened), promotedTickers, watchlistSignals.map((item) => item.headline));
   const liveMarkets = await fetchMarketPulse();
+  const calendar = await fetchVerifiedEconomicCalendar();
   const duplicatesCollapsed = settingsApplied.length - deduplicated.length;
   const clickbaitIgnored = sourceClickbaitRejected + settingsApplied.filter(isClickbait).length;
   const qualitySuppressed = kept.filter((item) => suppressionReason(item)).length;
@@ -137,10 +139,8 @@ export async function generateDailyBrief(options?: { mode?: DataMode; settings?:
       portfolioSignals,
       portfolioImpactAlerts: resolvedAlerts,
       markets: settings.cryptoEnabled ? liveMarkets : liveMarkets.filter((ticker) => ticker.symbol !== "BTC-USD"),
-      events: mockBrief.events.filter((event) =>
-        ["UK", "USA", "Türkiye"].includes(event.country) ||
-        (settings.watchlist || []).some((ticker) => event.event.toUpperCase().includes(ticker))
-      ),
+      events: calendar.events,
+      calendarDiagnostics: calendar.diagnostics,
       regionalNews: {
         UK: qualifiedRegional.filter((item) => item.region === "UK").slice(0, settings.maxNewsPerSection),
         Türkiye: qualifiedTurkey,

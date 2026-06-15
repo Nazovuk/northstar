@@ -120,7 +120,23 @@ export interface EconomicEvent {
   country: string;
   event: string;
   importance: "High" | "Medium" | "Low";
-  period: "Today" | "This week";
+  period: "Today" | "This week" | "Upcoming";
+  source: string;
+  sourceUrl?: string;
+  updatedAt: string;
+  status: "live" | "stale" | "unavailable";
+  eventDate: string;
+  timezone: "Europe/London";
+}
+
+export interface EconomicCalendarDiagnostics {
+  rawEventsFound: number;
+  rejectedStale: number;
+  rejectedGuessed: number;
+  rejectedMissingTimestamp: number;
+  rejectedMock: number;
+  unavailableSources: number;
+  finalShown: number;
 }
 
 export interface UserSettings {
@@ -188,6 +204,7 @@ export interface DailyBrief {
   watchlistSignals?: WatchlistSignal[];
   news: NewsItem[];
   events: EconomicEvent[];
+  calendarDiagnostics?: EconomicCalendarDiagnostics;
   stats: { scanned: number; kept: number; ignored: number; mustKnow: number };
   generatedAt?: string;
   regionalNews?: Partial<Record<NewsItem["region"], NewsItem[]>>;

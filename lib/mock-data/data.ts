@@ -88,16 +88,7 @@ export const brief: DailyBrief = {
     { ticker: "ONDS", headline: "Yeni sözleşme duyurusu", impact: "Bullish", relevanceScore: 6, explanation: "Gelir katkısı olumlu ancak ölçeği henüz sınırlı.", source: "Company IR" },
   ] as any[],
   news: filterAndScore(news),
-  events: [
-    { id: "e1", date: "Bugün", time: "13:30", country: "USA", event: "TÜFE (CPI)", importance: "High", period: "Today" },
-    { id: "e2", date: "Bugün", time: "19:00", country: "USA", event: "FOMC Kararı", importance: "High", period: "Today" },
-    { id: "e3", date: "Cuma", time: "07:00", country: "UK", event: "Aylık GSYH", importance: "High", period: "This week" },
-    { id: "e4", date: "Cuma", time: "10:00", country: "Türkiye", event: "TCMB Beklenti Anketi", importance: "Medium", period: "This week" },
-    { id: "e5", date: "Cuma", time: "21:00", country: "USA", event: "Adobe Bilançosu", importance: "Medium", period: "This week" },
-    { id: "e6", date: "Perşembe", time: "21:05", country: "USA", event: "AMD Yatırımcı Etkinliği", importance: "Medium", period: "This week" },
-    { id: "e7", date: "Perşembe", time: "12:00", country: "Türkiye", event: "TCMB Faiz Kararı", importance: "High", period: "This week" },
-    { id: "e8", date: "Perşembe", time: "12:00", country: "UK", event: "BOE Faiz Kararı", importance: "High", period: "This week" },
-  ],
+  events: [],
   stats: { scanned: 124, kept: 21, ignored: 103, mustKnow: 7 },
 };
 
