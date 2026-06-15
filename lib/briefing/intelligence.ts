@@ -574,7 +574,17 @@ export function generateWatchlistSignals(items: NewsItem[], portfolioTickers: st
     if (!item.relatedTickers?.some((ticker) => portfolioTickers.includes(ticker)) && item.portfolioRelevance !== "Sector") continue;
     const mapped = intelligenceItem(item);
     if (!mapped || selected.some((existing) => isSimilarHeadline(existing.headline, mapped.signal))) continue;
-    selected.push({ id: mapped.id, headline: mapped.signal, whyItMatters: mapped.whyItMatters, watchNext: mapped.watchNext, confidence: mapped.confidence, tier: "WATCHLIST", sources: mapped.sources });
+    const ticker = item.relatedTickers?.find((candidate) => portfolioTickers.includes(candidate));
+    const reasoning = ticker ? companyReasoning(ticker, item.title) : undefined;
+    selected.push({
+      id: mapped.id,
+      headline: mapped.signal,
+      whyItMatters: reasoning?.whyItMatters ?? mapped.whyItMatters,
+      watchNext: reasoning?.watchNext ?? mapped.watchNext,
+      confidence: mapped.confidence,
+      tier: "WATCHLIST",
+      sources: mapped.sources,
+    });
     if (selected.length >= max) break;
   }
   return selected;

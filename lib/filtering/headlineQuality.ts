@@ -16,6 +16,7 @@ const clickbaitPatterns: Array<{ pattern: RegExp; reason: string }> = [
   { pattern: /\bwhy is .{0,60} stock\b|\bstock hits? (?:a )?(?:52-week|record) high\b/i, reason: "price-move teaser headline" },
   { pattern: /\byou won't believe\b|\bshocking\b|\bşok\b|\binanılmaz\b|\bkaçırmayın\b/i, reason: "sensational clickbait language" },
   { pattern: /son dak[iİ]ka|sert y[üÜ]kseli[şŞ]|rekor y[üÜ]kseli[şŞ]|u[çÇ]u[şŞ]a ge[çÇ]ti|co[şŞ]tu/i, reason: "sensational Turkish market language" },
+  { pattern: /yatırımcılara uyarı|asıl belirleyici unsuru a[çÇ]ıkladı/i, reason: "editorial teaser headline" },
 ];
 
 export function headlineQualityRejectionReason(title: string): string | undefined {
