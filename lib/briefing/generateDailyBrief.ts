@@ -1,7 +1,7 @@
 import { applyPortfolioRelevance } from "@/lib/filtering/portfolio";
 import { deduplicateNews, filterAndScore, isClickbait } from "@/lib/filtering/score";
 import { qualifyRegionalItems, qualifyTurkeyItems, suppressionReason } from "@/lib/filtering/intelligenceQuality";
-import { generatePortfolioSignals, generateSummary, generateVerdict, generateStructuredIntelligence, generateWatchlistSignals } from "@/lib/briefing/intelligence";
+import { generatePortfolioSignals, generatePortfolioImpactAlertsWithDiagnostics, generateSummary, generateVerdict, generateStructuredIntelligence, generateWatchlistSignals } from "@/lib/briefing/intelligence";
 import { isGenericImpactText } from "@/lib/briefing/portfolioImpactValidation";
 import { specificConsequence } from "@/lib/filtering/intelligenceQuality";
 import { fetchMarketPulse } from "@/lib/sources/marketData";
@@ -97,7 +97,9 @@ export async function generateDailyBrief(options?: { mode?: DataMode; settings?:
   });
   const generatedAt = new Date().toISOString();
   const portfolioSignals = settings.portfolioEnabled ? generatePortfolioSignals(kept, settings, mode === "mock" ? mockBrief.portfolioSignals : []) : [];
-  const portfolioImpactAlerts = settings.portfolioEnabled ? import("@/lib/briefing/intelligence").then(m => m.generatePortfolioImpactAlerts(kept, settings)) : [];
+  const portfolioImpactResult = settings.portfolioEnabled
+    ? generatePortfolioImpactAlertsWithDiagnostics(kept, settings)
+    : { alerts: [], diagnostics: [] };
   
   if (process.env.NODE_ENV === "development") {
     console.log("[Northstar Debug] Watchlist Received:", settings.watchlist);
@@ -105,7 +107,7 @@ export async function generateDailyBrief(options?: { mode?: DataMode; settings?:
     console.log("[Northstar Debug] Portfolio Signal Count:", portfolioSignals.length);
   }
 
-  const resolvedAlerts = await Promise.resolve(portfolioImpactAlerts);
+  const resolvedAlerts = portfolioImpactResult.alerts;
   const summary = generateSummary(
     kept,
     settings.density === "Minimal" ? 3 : settings.density === "Detailed" ? 5 : 4,
@@ -134,6 +136,7 @@ export async function generateDailyBrief(options?: { mode?: DataMode; settings?:
       generatedAt,
       summary,
       watchlistSignals,
+      portfolioDiagnostics: portfolioImpactResult.diagnostics,
       structuredIntelligence,
       news: scored,
       portfolioSignals,

@@ -41,6 +41,7 @@ export function PortfolioImpactAlerts({ alerts }: { alerts?: PortfolioImpactAler
             <div className="flex gap-4 text-[10px] font-bold uppercase tracking-widest text-slate-600">
               <span className="flex items-center gap-1"><AlertCircle size={12}/> {alert.impactType}</span>
               <span>Horizon: {alert.timeHorizon}</span>
+              <span>Impact: {alert.impactScore}</span>
               <span>Confidence: {alert.confidence}%</span>
             </div>
           </div>

@@ -255,7 +255,7 @@ export function Dashboard() {
             <article key={item.id} className="py-4 first:pt-0 last:pb-0">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-sm font-bold leading-snug">{item.headline}</h3>
-                <span className="rounded-full bg-accent/50 px-2 py-1 text-[9px] font-bold uppercase tracking-wide text-brand">WATCHLIST · {item.confidence}</span>
+                <span className="rounded-full bg-accent/50 px-2 py-1 text-[9px] font-bold uppercase tracking-wide text-brand">WATCHLIST · Impact {item.impactScore} · Conf {item.confidence}</span>
               </div>
               <div className="mt-3 grid gap-3 md:grid-cols-2">
                 <div><p className="text-[10px] font-bold uppercase tracking-wide text-muted">Why It Matters</p><p className="mt-1 text-xs leading-relaxed text-stone-700">{item.whyItMatters}</p></div>
@@ -390,6 +390,21 @@ export function Dashboard() {
     {activeBrief.noiseSummary && <section className="card p-5">
       <div className="flex items-center gap-2"><EyeOff size={16} className="text-brand" /><div><p className="eyebrow">Hidden Noise</p><p className="text-xs text-muted">Panel dışında tutulan düşük değerli içerik özeti</p></div></div>
       <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-6">{Object.entries({ "Taranan": activeBrief.noiseSummary.rawItemsScanned, "Birleştirilen tekrar": activeBrief.noiseSummary.duplicatesCollapsed, "Düşük değer": activeBrief.noiseSummary.lowValueIgnored, "RSS kalite filtresi": activeBrief.noiseSummary.qualitySuppressed ?? 0, "Clickbait": activeBrief.noiseSummary.clickbaitIgnored, "Gösterilen": activeBrief.noiseSummary.finalItemsShown }).map(([label, value]) => <div key={label} className="rounded-xl bg-paper p-3"><p className="font-display text-2xl font-semibold text-brand">{value}</p><p className="mt-1 text-[9px] font-bold uppercase tracking-wide text-muted">{label}</p></div>)}</div>
+    </section>}
+
+    {activeBrief.portfolioDiagnostics && activeBrief.portfolioDiagnostics.length > 0 && <section className="card p-5">
+      <SectionHeader kicker="Diagnostics" title="Portfolio Diagnostics" action={<span className="rounded-full bg-paper px-3 py-1 text-[10px] font-bold uppercase tracking-wide text-muted">Top {activeBrief.portfolioDiagnostics.length}</span>} />
+      <div className="mt-4 divide-y divide-line">
+        {activeBrief.portfolioDiagnostics.map((item) => (
+          <article key={item.id} className="grid gap-2 py-3 text-xs md:grid-cols-[.5fr_2fr_1.5fr_.7fr_.7fr] md:items-center">
+            <span className="font-display font-bold text-brand">{item.ticker}</span>
+            <span className="font-semibold leading-snug">{item.headline}</span>
+            <span className="text-muted">{item.reasonRejected}</span>
+            <span className="font-bold text-muted">Impact {item.impactScore}</span>
+            <span className="font-bold text-muted">Conf {item.confidenceScore}</span>
+          </article>
+        ))}
+      </div>
     </section>}
 
     <footer className="flex flex-col items-center justify-between gap-3 border-t border-line py-4 text-xs text-muted sm:flex-row">

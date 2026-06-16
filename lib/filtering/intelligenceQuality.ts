@@ -31,6 +31,9 @@ export function isSimilarHeadline(left: string, right: string): boolean {
   const overlap = [...leftTokens].filter((token) => rightTokens.has(token)).length;
   const sharedPortfolioEntity = ["amd", "nbis", "dell", "unh", "onds", "tempus", "nebius", "rolls", "royce"].some((entity) => leftTokens.has(entity) && rightTokens.has(entity));
   if (sharedPortfolioEntity && overlap >= 2) return true;
+  const sharedCountries = ["uk", "britain", "british", "japan", "japanese", "turkey", "türkiye", "us", "china", "iran", "israel"].filter((entity) => leftTokens.has(entity) && rightTokens.has(entity)).length;
+  const sharedPolicyTopic = ["agreement", "declaration", "deal", "summit", "meets", "meeting", "tariff", "trade", "rate", "inflation", "budget", "energy", "defence", "defense"].some((topic) => leftTokens.has(topic) && rightTokens.has(topic));
+  if (sharedCountries >= 1 && sharedPolicyTopic && overlap >= 2) return true;
   return overlap >= 2 && overlap / Math.min(leftTokens.size || 1, rightTokens.size || 1) >= 0.5;
 }
 
@@ -101,10 +104,27 @@ export function hasSpecificIntelligence(item: NewsItem): boolean {
 }
 
 export function qualifyRegionalItems(items: NewsItem[]): NewsItem[] {
-  return items
+  const qualified = items
     .filter((item) => !suppressionReason(item))
     .map((item) => ({ ...item, whyShown: regionalWhyShown(item) }))
     .sort((a, b) => regionalIntelligenceRank(b) - regionalIntelligenceRank(a) || (b.finalScore ?? 0) - (a.finalScore ?? 0));
+  const clustered: NewsItem[] = [];
+  for (const item of qualified) {
+    const existingIndex = clustered.findIndex((existing) => existing.region === item.region && isSimilarHeadline(existing.title, item.title));
+    if (existingIndex === -1) {
+      clustered.push(item);
+      continue;
+    }
+    const existing = clustered[existingIndex];
+    const sourceCount = (existing.sourceCount ?? 1) + (item.sourceCount ?? 1);
+    const cleaner = regionalIntelligenceRank(item) > regionalIntelligenceRank(existing) || item.title.length < existing.title.length ? item : existing;
+    clustered[existingIndex] = {
+      ...cleaner,
+      sourceCount,
+      source: Array.from(new Set(`${existing.source} / ${item.source}`.split(" / "))).slice(0, 4).join(" / "),
+    };
+  }
+  return clustered;
 }
 
 export function qualifyTurkeyItems(items: NewsItem[], max = 3): NewsItem[] {

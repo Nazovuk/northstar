@@ -187,6 +187,8 @@ export interface PortfolioImpactAlert {
   impactType: ImpactType;
   timeHorizon: TimeHorizon;
   score: number;
+  impactScore: number;
+  catalystPriority?: string;
 }
 
 export interface WatchlistSignal {
@@ -195,8 +197,18 @@ export interface WatchlistSignal {
   whyItMatters: string;
   watchNext: string;
   confidence: number;
+  impactScore: number;
   tier: "WATCHLIST";
   sources?: Array<{ name: string; url?: string }>;
+}
+
+export interface PortfolioDiagnosticItem {
+  id: string;
+  ticker: string;
+  headline: string;
+  reasonRejected: string;
+  impactScore: number;
+  confidenceScore: number;
 }
 
 export interface DailyBrief {
@@ -208,6 +220,7 @@ export interface DailyBrief {
   portfolioSignals: PortfolioSignal[];
   portfolioImpactAlerts?: PortfolioImpactAlert[];
   watchlistSignals?: WatchlistSignal[];
+  portfolioDiagnostics?: PortfolioDiagnosticItem[];
   news: NewsItem[];
   events: EconomicEvent[];
   calendarDiagnostics?: EconomicCalendarDiagnostics;
