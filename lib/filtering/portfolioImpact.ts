@@ -60,7 +60,7 @@ export function detectPortfolioEventPriority(text: string, catalystType?: Cataly
   return "Generic commentary";
 }
 
-export function calculatePortfolioImpactScore(item: NewsItem, ticker: string, watchlist: string[], catalystType?: CatalystType): PortfolioImpactScore {
+export function calculatePortfolioImpactScore(item: NewsItem, ticker: string, watchlist: string[], catalystType?: CatalystType, weightPercent = 0): PortfolioImpactScore {
   const text = `${item.title} ${item.summary}`;
   const priority = detectPortfolioEventPriority(text, catalystType);
   const isPortfolioHolding = Boolean(item.relatedTickers?.includes(ticker)) && watchlist.includes(ticker);
@@ -77,7 +77,7 @@ export function calculatePortfolioImpactScore(item: NewsItem, ticker: string, wa
     analystAction: priority === "Analyst action" ? 5 : 0,
     ownershipFiling: priority === "Ownership filing" ? 2 : 0,
     genericCommentary: priority === "Generic commentary" ? 0 : 0,
-    weight: isPortfolioHolding ? portfolioWeightPoints(ticker) : 0,
+    weight: isPortfolioHolding ? portfolioWeightPoints(weightPercent) : 0,
   };
   const impactScore = Math.max(0, Math.min(100, Object.values(inputs).reduce((sum, value) => sum + value, 0)));
   return { impactScore, priority, priorityRank: priorityRank[priority], inputs };

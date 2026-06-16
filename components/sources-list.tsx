@@ -1,10 +1,9 @@
 "use client";
 
-import { useEffect, useState, useMemo } from "react";
-import { Search, X } from "lucide-react";
 import type { UserSettings } from "@/types";
 import { defaultSettings } from "@/lib/mock-data/data";
 import { WatchlistRegistry } from "@/types/watchlist";
+import { useEffect, useState } from "react";
 
 interface SourceStatus {
   id: string;
@@ -20,20 +19,13 @@ interface SourceStatus {
 export function SourcesList({ initialSources }: { initialSources: SourceStatus[] }) {
   const [settings, setSettings] = useState<UserSettings>(defaultSettings);
   const [hydrated, setHydrated] = useState(false);
-  const [watchlistQuery, setWatchlistQuery] = useState("");
-  const [watchlistError, setWatchlistError] = useState("");
 
   useEffect(() => {
     const stored = localStorage.getItem("northstar-settings");
     if (stored) {
       try {
         const parsed = JSON.parse(stored);
-        let migratedWatchlist = Array.isArray(parsed.watchlist) ? parsed.watchlist : defaultSettings.watchlist;
-        if (parsed.portfolio && Array.isArray(parsed.portfolio)) {
-          const mapped = parsed.portfolio.map((p: any) => typeof p === "string" ? p : p.ticker).filter(Boolean);
-          if (mapped.length > 0) migratedWatchlist = Array.from(new Set([...migratedWatchlist, ...mapped]));
-        }
-        setSettings({ ...defaultSettings, ...parsed, watchlist: migratedWatchlist });
+        setSettings({ ...defaultSettings, ...parsed, watchlist: Array.isArray(parsed.watchlist) ? parsed.watchlist : [] });
       } catch (e) {
         setSettings(defaultSettings);
       }
@@ -53,70 +45,17 @@ export function SourcesList({ initialSources }: { initialSources: SourceStatus[]
     setSettings(prev => ({ ...prev, sourceStates: nextStates }));
   };
 
-  const matchedWatchlist = useMemo(() => {
-    if (!watchlistQuery.trim()) return [];
-    const q = watchlistQuery.toLowerCase();
-    const currentList = Array.isArray(settings.watchlist) ? settings.watchlist : [];
-    return WatchlistRegistry.filter(w => 
-      w.ticker.toLowerCase().includes(q) || 
-      w.companyName.toLowerCase().includes(q) ||
-      w.aliases.some(a => a.toLowerCase().includes(q))
-    ).filter(w => !currentList.includes(w.ticker));
-  }, [watchlistQuery, settings.watchlist]);
-
-  const addWatchlist = (ticker: string) => {
-    const arr = Array.isArray(settings.watchlist) ? settings.watchlist : [];
-    if (!arr.includes(ticker)) {
-      setSettings(prev => ({ ...prev, watchlist: [...arr, ticker] }));
-    }
-    setWatchlistQuery("");
-    setWatchlistError("");
-  };
-
-  const removeWatchlist = (ticker: string) => {
-    const arr = Array.isArray(settings.watchlist) ? settings.watchlist : [];
-    setSettings(prev => ({ ...prev, watchlist: arr.filter(t => t !== ticker) }));
-  };
-
-  const handleKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
-    if (e.key === "Enter") {
-      e.preventDefault();
-      if (!watchlistQuery.trim()) return;
-      
-      const q = watchlistQuery.toLowerCase().trim();
-      const exactMatch = WatchlistRegistry.find(w => w.ticker.toLowerCase() === q || w.companyName.toLowerCase() === q);
-      
-      if (exactMatch) {
-        addWatchlist(exactMatch.ticker);
-      } else if (matchedWatchlist.length > 0) {
-        addWatchlist(matchedWatchlist[0].ticker);
-      } else {
-        const uppercaseQ = watchlistQuery.trim().toUpperCase();
-        if (/^[A-Z0-9.\-]{1,10}$/.test(uppercaseQ)) {
-          addWatchlist(uppercaseQ);
-        } else {
-          setWatchlistError(`'${watchlistQuery}' geçerli bir borsa kodu değil.`);
-        }
-      }
-    }
-  };
-
-  const handleQueryChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-    setWatchlistQuery(e.target.value);
-    setWatchlistError("");
-  };
-
   if (!hydrated) return <div className="card h-40 animate-pulse bg-paper" />;
 
-  const currentWatchlist = Array.isArray(settings.watchlist) ? settings.watchlist : defaultSettings.watchlist;
+  const currentWatchlist = Array.isArray(settings.watchlist) ? settings.watchlist : [];
 
   return (
     <div className="space-y-6">
       {/* Portfolio Watchlist Section */}
       <section className="card p-6">
         <p className="eyebrow">Portfolio</p>
-        <h2 className="mt-1 font-display text-2xl font-semibold">Portfolio Watchlist</h2>
-        <p className="mt-2 text-sm text-muted">Aşağıdaki varlıklar arka planda canlı sinyaller için taranır.</p>
+        <h2 className="mt-1 font-display text-2xl font-semibold">Portfolio Scope</h2>
+        <p className="mt-2 text-sm text-muted">Portföy artık Settings → Portfolio bölümünden ticker ve ağırlıkla yönetilir. Bu sayfa yalnızca aktif kaynak durumunu gösterir.</p>
         
         <div className="mt-5 flex flex-wrap gap-2">
           {currentWatchlist.map(ticker => {
@@ -124,39 +63,10 @@ export function SourcesList({ initialSources }: { initialSources: SourceStatus[]
             return (
               <span key={ticker} className="flex items-center gap-2 rounded-full bg-brand pl-3 pr-2 py-1.5 text-xs font-bold text-white">
                 {ticker} {w && <span className="font-normal opacity-70">({w.companyName})</span>}
-                <button onClick={() => removeWatchlist(ticker)} className="hover:bg-white/20 p-0.5 rounded-full"><X size={12} /></button>
               </span>
             );
           })}
           {currentWatchlist.length === 0 && <span className="text-sm font-semibold text-muted">İzleme listesi boş.</span>}
-        </div>
-        
-        <div className="mt-4 relative max-w-sm">
-          <div className="relative">
-            <Search size={14} className="absolute left-4 top-1/2 -translate-y-1/2 text-muted" />
-            <input 
-              value={watchlistQuery} 
-              onChange={handleQueryChange}
-              onKeyDown={handleKeyDown}
-              placeholder="Varlık ara veya ekle (örn: CELH)" 
-              className={`w-full rounded-xl border bg-paper pl-10 pr-4 py-3 text-sm outline-none focus:border-brand ${watchlistError ? "border-amber-500" : "border-line"}`} 
-            />
-          </div>
-          {watchlistError && <p className="mt-2 text-xs font-semibold text-amber-600">{watchlistError}</p>}
-          {matchedWatchlist.length > 0 && (
-            <div className="absolute z-10 mt-2 w-full rounded-xl border border-line bg-white shadow-xl max-h-60 overflow-auto">
-              {matchedWatchlist.map(w => (
-                <button 
-                  key={w.ticker} 
-                  onClick={() => addWatchlist(w.ticker)}
-                  className="w-full text-left px-4 py-3 hover:bg-paper border-b border-line last:border-0"
-                >
-                  <p className="text-sm font-bold text-ink">{w.ticker} <span className="font-medium text-muted ml-2">{w.companyName}</span></p>
-                  <p className="text-[10px] uppercase font-bold text-muted mt-1">{w.sector} · {w.country}</p>
-                </button>
-              ))}
-            </div>
-          )}
         </div>
       </section>
 

@@ -16,15 +16,8 @@ const news: NewsItem[] = [
 ];
 
 export const defaultSettings: UserSettings = {
-  watchlist: [
-    "AMD",
-    "NBIS",
-    "DELL",
-    "RR",
-    "UNH",
-    "ONDS",
-    "TEM"
-  ],
+  watchlist: [],
+  portfolioHoldings: [],
   regions: ["North America", "Europe"],
   countries: ["UK", "Türkiye", "USA", "China"],
   sectors: ["Semiconductors", "Healthcare", "Energy", "Defence", "Technology"],
@@ -43,34 +36,15 @@ export const brief: DailyBrief = {
   id: "brief-today",
   date: "11 Haziran 2026, Perşembe",
   title: "Günün Özeti",
-  summary: [
-    { whatHappened: "Middle East tensions increased.", whyItMatters: "Energy markets may remain volatile.", portfolioImpact: "Indirect risk pressure on AMD, NBIS and DELL." },
-    { whatHappened: "Fed maintained a patient stance on interest rates.", whyItMatters: "Limits risk appetite and caps upside for equities.", portfolioImpact: "Neutral for broad index; growth stocks may face temporary headwinds." },
-    { whatHappened: "AI infrastructure investments remain robust.", whyItMatters: "Cloud providers are sustaining capital expenditure on next-gen chips.", portfolioImpact: "Direct positive signal for AMD and DELL medium-term revenue." }
-  ],
+  summary: [],
   narrativeBrief: {
-    portfolioMarkets: { text: "Portföy tarafında izlenmesi gereken nokta, AI hızlandırıcı talebinin güçlü kalması. Bulut yatırımları veri merkezi gelir görünümünü destekliyor. Ayrıca yeni kapasite yatırımı açıklandı konusu da yakından izleniyor.", sources: [] },
+    portfolioMarkets: { text: "Portföy tanımlandıktan sonra kişisel piyasa etkileri burada üretilir.", sources: [] },
     turkey: { text: "Türkiye gündeminde fiyatlama etkisi yaratabilecek başlık, Türkiye’de enflasyon beklentilerinin gerilemesi. Piyasa katılımcıları anketi yıl sonu tahmininde sınırlı iyileşmeye işaret ediyor. Ayrıca BIST bankacılık hisseleri pozitif ayrışıyor konusu da yakından izleniyor.", sources: [] },
     uk: { text: "UK tarafında makro görünümü etkileyen unsur, İngiltere büyüme görünümünün dirençli kalması. Hizmet sektörü verileri beklentinin üzerinde; BOE faiz patikası için temkinli iyimserlik. Ayrıca Sterlin, ücret verisi sonrası güçlendi konusu da yakından izleniyor.", sources: [] },
     world: { text: "Piyasa açısından ana sinyal, Fed yetkililerinin sabır mesajını koruması. Enflasyonda kalıcı düşüş görülmeden faiz indirimi için acele edilmeyecek. Ayrıca yapay zekâ altyapı harcamaları hız kesmiyor konusu da yakından izleniyor.", sources: [] },
     crypto: { text: "Kripto varlıklar tarafında ana odak, Bitcoin fiyatlamasındaki hareketlilik. Piyasada risk iştahının belirleyicisi olmaya devam ediyor.", sources: [] },
   },
-  structuredIntelligence: [
-    {
-      id: "portfolio-markets",
-      title: "Portföy & Piyasalar",
-      items: [
-        {
-          id: "n6",
-          signal: "Yapay zekâ altyapı harcamaları hız kesmiyor",
-          whyItMatters: "Büyük bulut sağlayıcıların yatırım planları çip ve sunucu tedarik zincirini destekliyor.",
-          portfolioImpact: "Direct",
-          watchNext: "Fiyat hareketleri ve kurum raporları.",
-          confidence: 85,
-        }
-      ]
-    }
-  ],
+  structuredIntelligence: [],
   intelligenceStates: [
     { id: "risk", label: "Risk Appetite", value: "Neutral" },
     { id: "ai", label: "AI Infrastructure", value: "Positive" },
@@ -79,14 +53,7 @@ export const brief: DailyBrief = {
     { id: "geopolitics", label: "Geopolitical Risk", value: "Rising" }
   ],
   markets: [],
-  portfolioSignals: [
-    { ticker: "AMD", headline: "AI hızlandırıcı talebi güçlü kalıyor", impact: "Bullish", relevanceScore: 9, explanation: "Bulut yatırımları veri merkezi gelir görünümünü destekliyor.", source: "Company IR" },
-    { ticker: "NBIS", headline: "Yeni kapasite yatırımı açıklandı", impact: "Bullish", relevanceScore: 8, explanation: "Büyüme anlatısını güçlendiriyor, uygulama riski izlenmeli.", source: "SEC Filing" },
-    { ticker: "DELL", headline: "Sunucu sipariş görünümü iyileşti", impact: "Bullish", relevanceScore: 8, explanation: "AI sunucu karması marjlara katkı sağlayabilir.", source: "Company IR" },
-    { ticker: "RR", headline: "Teslimat takvimi teyit edildi", impact: "Neutral", relevanceScore: 7, explanation: "Beklentide değişiklik yok; nakit akışı görünümü korunuyor.", source: "Company IR" },
-    { ticker: "UNH", headline: "Maliyet trendi yakından izleniyor", impact: "Bearish", relevanceScore: 9, explanation: "Medikal maliyet oranındaki baskı kısa vadeli risk yaratıyor.", source: "SEC Filing" },
-    { ticker: "ONDS", headline: "Yeni sözleşme duyurusu", impact: "Bullish", relevanceScore: 6, explanation: "Gelir katkısı olumlu ancak ölçeği henüz sınırlı.", source: "Company IR" },
-  ] as any[],
+  portfolioSignals: [],
   news: filterAndScore(news),
   events: [],
   stats: { scanned: 124, kept: 21, ignored: 103, mustKnow: 7 },

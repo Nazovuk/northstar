@@ -1,22 +1,55 @@
-export interface PortfolioWeight {
-  ticker: string;
-  weight: number;
+import type { PortfolioHolding, UserSettings } from "@/types";
+
+export function normalizePortfolioHoldings(settings: Pick<UserSettings, "portfolioHoldings" | "portfolio" | "watchlist">): PortfolioHolding[] {
+  if (Array.isArray(settings.portfolioHoldings)) {
+    return settings.portfolioHoldings
+      .map((holding) => ({
+        ...holding,
+        ticker: holding.ticker.trim().toUpperCase(),
+        weight: Number.isFinite(Number(holding.weight)) ? Math.max(0, Number(holding.weight)) : 0,
+        assetClass: holding.assetClass ?? (holding.ticker.trim().toUpperCase() === "CASH" ? "cash" : "equity"),
+      }))
+      .filter((holding) => holding.ticker.length > 0);
+  }
+
+  if (Array.isArray(settings.portfolio)) {
+    return settings.portfolio
+      .map((entry: any): PortfolioHolding | undefined => {
+        const ticker = typeof entry === "string" ? entry : entry?.ticker;
+        if (!ticker) return undefined;
+        return {
+          ticker: String(ticker).trim().toUpperCase(),
+          weight: Number.isFinite(Number(entry?.weight)) ? Math.max(0, Number(entry.weight)) : 0,
+          assetClass: String(ticker).trim().toUpperCase() === "CASH" ? "cash" : "equity",
+        };
+      })
+      .filter((entry): entry is PortfolioHolding => Boolean(entry));
+  }
+
+  return (settings.watchlist ?? [])
+    .map((ticker) => ({
+      ticker: ticker.trim().toUpperCase(),
+      weight: 0,
+      assetClass: ticker.trim().toUpperCase() === "CASH" ? "cash" : "equity",
+    } satisfies PortfolioHolding))
+    .filter((holding) => holding.ticker.length > 0);
 }
 
-export const portfolioWeights: PortfolioWeight[] = [
-  { ticker: "AMD", weight: 0.18 },
-  { ticker: "NBIS", weight: 0.14 },
-  { ticker: "DELL", weight: 0.13 },
-  { ticker: "RR", weight: 0.16 },
-  { ticker: "UNH", weight: 0.17 },
-  { ticker: "ONDS", weight: 0.08 },
-  { ticker: "TEM", weight: 0.14 },
-];
-
-export function portfolioWeightFor(ticker: string): number {
-  return portfolioWeights.find((item) => item.ticker === ticker.toUpperCase())?.weight ?? 0;
+export function portfolioTickers(settings: Pick<UserSettings, "portfolioHoldings" | "portfolio" | "watchlist">): string[] {
+  return normalizePortfolioHoldings(settings)
+    .filter((holding) => holding.assetClass !== "cash" && holding.ticker !== "CASH")
+    .map((holding) => holding.ticker);
 }
 
-export function portfolioWeightPoints(ticker: string): number {
-  return Math.round(portfolioWeightFor(ticker) * 35);
+export function portfolioWeightFor(settings: Pick<UserSettings, "portfolioHoldings" | "portfolio" | "watchlist">, ticker: string): number {
+  return normalizePortfolioHoldings(settings).find((item) => item.ticker === ticker.toUpperCase())?.weight ?? 0;
+}
+
+export function portfolioWeightPoints(weightPercent: number): number {
+  return Math.round(Math.max(0, weightPercent) * 0.35);
+}
+
+export function cashWeight(settings: Pick<UserSettings, "portfolioHoldings" | "portfolio" | "watchlist">): number | undefined {
+  const cash = normalizePortfolioHoldings(settings).find((holding) => holding.assetClass === "cash" || holding.ticker === "CASH");
+  return cash?.weight;
 }

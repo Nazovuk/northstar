@@ -3,8 +3,7 @@
 import { useEffect, useState, useMemo } from "react";
 import { Check, Plus, X, Search } from "lucide-react";
 import { defaultSettings } from "@/lib/mock-data/data";
-import type { UserSettings } from "@/types";
-import { WatchlistRegistry } from "@/types/watchlist";
+import type { PortfolioHolding, UserSettings } from "@/types";
 
 const taxonomyOptions = {
   regions: ["North America", "Europe", "Asia Pacific", "Middle East", "Latin America"],
@@ -21,6 +20,7 @@ export function SettingsForm() {
   const [settings, setSettings] = useState<UserSettings>(defaultSettings);
   const [hydrated, setHydrated] = useState(false);
   const [saved, setSaved] = useState(false);
+  const [diagnostics, setDiagnostics] = useState<any>(null);
 
 
   // Taxonomy Searches
@@ -31,31 +31,52 @@ export function SettingsForm() {
     if (stored) {
       try {
         const parsed = JSON.parse(stored);
-        let migratedWatchlist = Array.isArray(parsed.watchlist) ? parsed.watchlist : defaultSettings.watchlist;
+        let migratedPortfolio: PortfolioHolding[] = Array.isArray(parsed.portfolioHoldings) ? parsed.portfolioHoldings : [];
         if (parsed.portfolio && Array.isArray(parsed.portfolio)) {
-          const mapped = parsed.portfolio.map((p: any) => typeof p === "string" ? p : p.ticker).filter(Boolean);
-          if (mapped.length > 0) migratedWatchlist = Array.from(new Set([...migratedWatchlist, ...mapped]));
+          migratedPortfolio = parsed.portfolio.map((p: any) => ({
+            ticker: String(typeof p === "string" ? p : p.ticker ?? "").toUpperCase(),
+            weight: Number(typeof p === "string" ? 0 : p.weight ?? 0),
+            assetClass: String(typeof p === "string" ? p : p.ticker ?? "").toUpperCase() === "CASH" ? "cash" : "equity",
+          })).filter((p: PortfolioHolding) => p.ticker);
+        } else if (!migratedPortfolio.length && Array.isArray(parsed.watchlist)) {
+          migratedPortfolio = parsed.watchlist.map((ticker: string) => ({ ticker: ticker.toUpperCase(), weight: 0, assetClass: "equity" }));
         }
 
         setSettings({
           ...defaultSettings,
           ...parsed,
+          portfolioHoldings: migratedPortfolio,
           regions: Array.isArray(parsed.regions) ? parsed.regions : defaultSettings.regions,
           countries: Array.isArray(parsed.countries) ? parsed.countries : defaultSettings.countries,
           sectors: Array.isArray(parsed.sectors) ? parsed.sectors : defaultSettings.sectors,
           themes: Array.isArray(parsed.themes) ? parsed.themes : defaultSettings.themes,
-          watchlist: migratedWatchlist,
+          watchlist: migratedPortfolio.filter((holding) => holding.assetClass !== "cash" && holding.ticker !== "CASH").map((holding) => holding.ticker),
         });
       } catch (e) {
         setSettings(defaultSettings);
       }
     }
+    const storedDiagnostics = localStorage.getItem("northstar-last-diagnostics");
+    if (storedDiagnostics) {
+      try { setDiagnostics(JSON.parse(storedDiagnostics)); } catch {}
+    }
     setHydrated(true); 
   }, []);
   useEffect(() => {
     if (!hydrated) return;
-    localStorage.setItem("northstar-settings", JSON.stringify(settings));
-    window.dispatchEvent(new CustomEvent("northstar-settings-updated", { detail: settings }));
+    const portfolioHoldings = (settings.portfolioHoldings ?? []).map((holding) => ({
+      ...holding,
+      ticker: holding.ticker.trim().toUpperCase(),
+      weight: Number(holding.weight) || 0,
+      assetClass: holding.assetClass ?? (holding.ticker.trim().toUpperCase() === "CASH" ? "cash" : "equity"),
+    })).filter((holding) => holding.ticker);
+    const next = {
+      ...settings,
+      portfolioHoldings,
+      watchlist: portfolioHoldings.filter((holding) => holding.assetClass !== "cash" && holding.ticker !== "CASH").map((holding) => holding.ticker),
+    };
+    localStorage.setItem("northstar-settings", JSON.stringify(next));
+    window.dispatchEvent(new CustomEvent("northstar-settings-updated", { detail: next }));
   }, [hydrated, settings]);
 
   const update = <K extends keyof UserSettings>(key: K, value: UserSettings[K]) => setSettings((current) => ({ ...current, [key]: value }));
@@ -64,18 +85,38 @@ export function SettingsForm() {
     update(key, arr.includes(value) ? arr.filter(x => x !== value) : [...arr, value] as any);
   };
   const save = () => { setSaved(true); setTimeout(() => setSaved(false), 1800); };
+  const holdings = settings.portfolioHoldings ?? [];
+  const updateHolding = (index: number, patch: Partial<PortfolioHolding>) => {
+    update("portfolioHoldings", holdings.map((holding, i) => i === index ? { ...holding, ...patch } : holding));
+  };
+  const addHolding = () => update("portfolioHoldings", [...holdings, { ticker: "", weight: 0, assetClass: "equity" }]);
+  const removeHolding = (index: number) => update("portfolioHoldings", holdings.filter((_, i) => i !== index));
+  const totalWeight = holdings.reduce((sum, holding) => sum + (Number(holding.weight) || 0), 0);
 
 
   return <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
     <div className="space-y-6">
       <section className="card p-6">
         <p className="eyebrow">Portfolio</p>
-        <h2 className="mt-1 font-display text-2xl font-semibold">Watchlist Intelligence</h2>
-        
-        <div className="mt-5 p-4 rounded-xl bg-stone-100/50 border border-line flex items-center justify-center text-center">
-          <p className="text-sm font-semibold text-muted">
-            Portföy izleme listesi artık <span className="text-ink">Kaynaklar &gt; Portfolio Watchlist</span> bölümünden yönetilir.
-          </p>
+        <h2 className="mt-1 font-display text-2xl font-semibold">Holdings & Weights</h2>
+        <p className="mt-2 text-sm text-muted">Northstar yalnızca burada tanımladığınız portföy üzerinden Portfolio Impact, Watchlist, Radar ve Executive Brief üretir.</p>
+        <div className="mt-5 space-y-3">
+          {holdings.map((holding, index) => (
+            <div key={index} className="grid gap-3 rounded-xl border border-line bg-paper/60 p-3 sm:grid-cols-[1fr_120px_120px_40px]">
+              <input value={holding.ticker} onChange={(e) => updateHolding(index, { ticker: e.target.value.toUpperCase(), assetClass: e.target.value.toUpperCase() === "CASH" ? "cash" : holding.assetClass ?? "equity" })} placeholder="Ticker or CASH" className="rounded-xl border border-line bg-white px-3 py-2 text-sm font-bold uppercase outline-none focus:border-brand" />
+              <input type="number" min="0" max="100" value={holding.weight} onChange={(e) => updateHolding(index, { weight: Number(e.target.value) })} placeholder="Weight %" className="rounded-xl border border-line bg-white px-3 py-2 text-sm font-semibold outline-none focus:border-brand" />
+              <select value={holding.assetClass ?? "equity"} onChange={(e) => updateHolding(index, { assetClass: e.target.value as PortfolioHolding["assetClass"] })} className="rounded-xl border border-line bg-white px-3 py-2 text-sm font-semibold outline-none focus:border-brand">
+                <option value="equity">Equity</option>
+                <option value="cash">Cash</option>
+                <option value="fund">Fund</option>
+                <option value="crypto">Crypto</option>
+                <option value="other">Other</option>
+              </select>
+              <button onClick={() => removeHolding(index)} className="grid size-10 place-items-center rounded-xl border border-line bg-white text-muted hover:text-rose-600"><X size={15} /></button>
+            </div>
+          ))}
+          <button onClick={addHolding} className="flex items-center gap-2 rounded-xl border border-dashed border-brand px-4 py-3 text-xs font-bold uppercase tracking-wide text-brand"><Plus size={14} /> Add holding</button>
+          <p className={`text-xs font-bold ${Math.round(totalWeight) === 100 ? "text-emerald-700" : "text-amber-700"}`}>Total weight: {totalWeight.toFixed(1)}%</p>
         </div>
       </section>
 
@@ -128,6 +169,18 @@ export function SettingsForm() {
             <input type="number" min="1" max="10" value={settings.maxNewsPerSection} onChange={e => update("maxNewsPerSection", Number(e.target.value))} className="mt-2 w-full rounded-xl border border-line bg-paper p-3 text-sm font-medium" />
           </label>
         </div>
+      </section>
+
+      <section className="card p-6">
+        <p className="eyebrow">Advanced</p>
+        <h2 className="mt-1 font-display text-2xl font-semibold">Diagnostics</h2>
+        <p className="mt-2 text-sm text-muted">Development diagnostics are kept out of the main dashboard.</p>
+        {diagnostics ? <div className="mt-5 space-y-4">
+          {diagnostics.noiseSummary && <div className="grid grid-cols-2 gap-3 md:grid-cols-3">{Object.entries(diagnostics.noiseSummary).slice(0, 6).map(([key, value]) => <div key={key} className="rounded-xl bg-paper p-3"><p className="font-display text-xl font-semibold text-brand">{String(value)}</p><p className="mt-1 text-[9px] font-bold uppercase tracking-wide text-muted">{key}</p></div>)}</div>}
+          {diagnostics.portfolioDiagnostics?.length ? <div className="divide-y divide-line rounded-xl border border-line">
+            {diagnostics.portfolioDiagnostics.slice(0, 10).map((item: any) => <div key={item.id} className="grid gap-2 p-3 text-xs md:grid-cols-[.5fr_2fr_1.5fr_.7fr_.7fr]"><strong>{item.ticker}</strong><span>{item.headline}</span><span className="text-muted">{item.reasonRejected}</span><span>Impact {item.impactScore}</span><span>Conf {item.confidenceScore}</span></div>)}
+          </div> : null}
+        </div> : <p className="mt-5 rounded-xl bg-paper p-4 text-xs font-semibold text-muted">No diagnostics captured yet. Refresh the dashboard once to populate this panel.</p>}
       </section>
     </div>
 

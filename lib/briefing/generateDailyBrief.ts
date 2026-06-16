@@ -1,7 +1,7 @@
 import { applyPortfolioRelevance } from "@/lib/filtering/portfolio";
 import { deduplicateNews, filterAndScore, isClickbait } from "@/lib/filtering/score";
 import { qualifyRegionalItems, qualifyTurkeyItems, suppressionReason } from "@/lib/filtering/intelligenceQuality";
-import { generatePortfolioSignals, generatePortfolioImpactAlertsWithDiagnostics, generateSummary, generateVerdict, generateStructuredIntelligence, generateWatchlistSignals } from "@/lib/briefing/intelligence";
+import { generatePortfolioSignals, generatePortfolioImpactAlertsWithDiagnostics, generateSummary, generateVerdict, generateStructuredIntelligence, generateWatchlistSignals, generatePortfolioRadar } from "@/lib/briefing/intelligence";
 import { isGenericImpactText } from "@/lib/briefing/portfolioImpactValidation";
 import { specificConsequence } from "@/lib/filtering/intelligenceQuality";
 import { fetchMarketPulse } from "@/lib/sources/marketData";
@@ -9,6 +9,7 @@ import { brief as mockBrief, defaultSettings } from "@/lib/mock-data/data";
 import { fetchGoogleNews } from "@/lib/sources/googleNewsRss";
 import { fetchVerifiedEconomicCalendar } from "@/lib/sources/economicCalendar";
 import { sourceConnectors } from "@/lib/sources";
+import { normalizePortfolioHoldings, portfolioTickers } from "@/lib/briefing/portfolioWeights";
 import type { BriefGenerationResult, DataMode, NewsItem, SourceStatus, UserSettings } from "@/types";
 
 export function resolveDataMode(mode?: string): DataMode {
@@ -56,7 +57,13 @@ function applySettings(items: NewsItem[], settings: UserSettings): NewsItem[] {
 
 export async function generateDailyBrief(options?: { mode?: DataMode; settings?: Partial<UserSettings> }): Promise<BriefGenerationResult> {
   const mode = resolveDataMode(options?.mode);
-  const settings = { ...defaultSettings, ...options?.settings };
+  const mergedSettings = { ...defaultSettings, ...options?.settings };
+  const holdings = normalizePortfolioHoldings(mergedSettings);
+  const settings: UserSettings = {
+    ...mergedSettings,
+    portfolioHoldings: holdings,
+    watchlist: portfolioTickers({ ...mergedSettings, portfolioHoldings: holdings }),
+  };
   let rawItems: NewsItem[] = [];
   let sourceStatuses: SourceStatus[] = [];
   let sourceQualityRejected = 0;
@@ -110,10 +117,11 @@ export async function generateDailyBrief(options?: { mode?: DataMode; settings?:
   const resolvedAlerts = portfolioImpactResult.alerts;
   const summary = generateSummary(
     kept,
+    settings,
     settings.density === "Minimal" ? 3 : settings.density === "Detailed" ? 5 : 4,
     resolvedAlerts.map((alert) => alert.whatHappened),
   );
-  const watchlistSignals = generateWatchlistSignals(kept, settings.watchlist || [], [...resolvedAlerts.map((alert) => alert.whatHappened), ...summary.map((item) => item.whatHappened)]);
+  const watchlistSignals = generateWatchlistSignals(kept, settings, [...resolvedAlerts.map((alert) => alert.whatHappened), ...summary.map((item) => item.whatHappened)]);
   const promotedTickers = new Set([...resolvedAlerts.map((alert) => alert.ticker), ...summary.flatMap((item) => item.relatedTickers ?? [])]);
   const structuredIntelligence = generateStructuredIntelligence(kept, settings, resolvedAlerts, summary.map((item) => item.whatHappened), promotedTickers, watchlistSignals.map((item) => item.headline));
   const liveMarkets = await fetchMarketPulse();
@@ -137,6 +145,7 @@ export async function generateDailyBrief(options?: { mode?: DataMode; settings?:
       summary,
       watchlistSignals,
       portfolioDiagnostics: portfolioImpactResult.diagnostics,
+      portfolioRadar: generatePortfolioRadar(settings, kept, resolvedAlerts),
       structuredIntelligence,
       news: scored,
       portfolioSignals,
@@ -155,7 +164,7 @@ export async function generateDailyBrief(options?: { mode?: DataMode; settings?:
         ignored: scored.filter((item) => item.classification === "Ignore").length,
         mustKnow: scored.filter((item) => item.classification === "Must Know").length,
       },
-      verdict: generateVerdict(kept, liveMarkets, mockBrief.intelligenceStates?.find((state) => state.id === "risk")?.value),
+      verdict: generateVerdict(kept, liveMarkets, mockBrief.intelligenceStates?.find((state) => state.id === "risk")?.value, settings),
       noiseSummary: { rawItemsScanned: rawCount, duplicatesCollapsed, lowValueIgnored, clickbaitIgnored, qualitySuppressed: qualitySuppressed + sourceQualityRejected, genericImpactIgnored, lowAuthorityIgnored: sourceAuthorityRejected, tickerMismatchIgnored, finalItemsShown: qualifiedRegional.length },
     },
   };

@@ -96,7 +96,7 @@ export interface PortfolioSignal {
 
 export interface NorthstarVerdict {
   marketMood: "Risk-on" | "Neutral" | "Risk-off";
-  portfolioRisk: "Low" | "Medium" | "High";
+  portfolioRisk?: "Low" | "Medium" | "High";
   watchItem: string;
   actionBias: "Observe" | "Review" | "Reduce risk" | "Opportunity watch";
 }
@@ -147,6 +147,7 @@ export interface EconomicCalendarDiagnostics {
 
 export interface UserSettings {
   watchlist: string[];
+  portfolioHoldings?: PortfolioHolding[];
   portfolio?: any; // Legacy field for migration
   regions: string[];
   countries: string[];
@@ -160,6 +161,13 @@ export interface UserSettings {
   cryptoEnabled: boolean;
   turkeyEnabled: boolean;
   portfolioEnabled: boolean;
+}
+
+export interface PortfolioHolding {
+  ticker: string;
+  weight: number;
+  label?: string;
+  assetClass?: "equity" | "cash" | "fund" | "crypto" | "other";
 }
 
 export interface IntelligenceState {
@@ -221,6 +229,7 @@ export interface DailyBrief {
   portfolioImpactAlerts?: PortfolioImpactAlert[];
   watchlistSignals?: WatchlistSignal[];
   portfolioDiagnostics?: PortfolioDiagnosticItem[];
+  portfolioRadar?: PortfolioRadar;
   news: NewsItem[];
   events: EconomicEvent[];
   calendarDiagnostics?: EconomicCalendarDiagnostics;
@@ -240,6 +249,14 @@ export interface DailyBrief {
     crypto?: { text: string; sources: Array<{ name: string; url?: string }> };
   };
   structuredIntelligence?: StructuredIntelligenceSection[];
+}
+
+export interface PortfolioRadar {
+  exposures: Array<{ label: string; weight: number; holdings: string[] }>;
+  highestRiskToday?: string;
+  highestOpportunityToday?: string;
+  highestPortfolioRelevance?: string;
+  hasRiskModel: boolean;
 }
 
 export interface SourceConfig {
