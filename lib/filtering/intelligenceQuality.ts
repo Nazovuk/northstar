@@ -8,7 +8,8 @@ const turkeyMaterialAnchor = /ekonomi|enflasyon|faiz|tcmb|merkez bankası|bütç
 const actionVerb = /raises|cuts|approves|rejects|announces|reports|falls|rises|slows|accelerates|expands|contracts|sanctions|regulates|votes|launches|halts|warns|signals|intercepts|signs|reaches|agrees|extends|plans|targets|begins|starts|joins|bans|banned|picks|backs|awards|reduces|boosts?|wins|secures|government-backed finance|declaration|partnership|cooperation|güçlendi|geriliyor|arttı|azaldı|açıkladı|kararı|indirimi|yükseldi|düştü|başladı|uzattı|imzaladı|anlaştı/i;
 const rejectedNewsAuthority = /tradingview|stocktwits|community post|community analysis|user analysis|user-generated|social commentary/i;
 const communityTitlePattern = /\biçin\b.{0,80}\btarafından\b|piyasa[_\s-]*takipcisi|community prediction|my prediction|trade idea|trading idea/i;
-const hardRejectedLifestyle = /celebrity|lifestyle|entertainment|eğlence|formula 1|football|soccer|horoscope/i;
+const hardRejectedLifestyle = /celebrity|lifestyle|entertainment|eğlence|formula 1|football|soccer|world cup|horoscope/i;
+const awardNoise = /choice awards|best new product|award winner|awards best|company announcement/i;
 
 export function newsAuthorityRejectionReason(item: Pick<NewsItem, "title" | "summary" | "source">): string | undefined {
   const text = `${item.source} ${item.title} ${item.summary}`;
@@ -44,6 +45,7 @@ export function suppressionReason(item: NewsItem): string | undefined {
   if (item.sourceTier === "unknown" && item.sourceReliabilityScore <= 3) return "low-authority or unverified publisher";
   if (rejectedContent.test(text) && !materialAnchor.test(text)) return "non-material lifestyle, culture, or opinion content";
   if (item.category === "Politics" && !materialAnchor.test(text)) return "politics without economic, regulatory, market, or sector impact";
+  if (awardNoise.test(text) && item.portfolioRelevance !== "Direct") return "award or promotional announcement without portfolio materiality";
   if (!materialAnchor.test(text) && item.portfolioRelevance !== "Direct" && item.portfolioRelevance !== "Sector") return "no identifiable macro, market, regulatory, sector, or portfolio consequence";
   if (!actionVerb.test(text) && item.impactScore < 7) return "no specific causal development";
   return undefined;

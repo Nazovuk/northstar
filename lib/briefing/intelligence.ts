@@ -93,10 +93,10 @@ interface CompanyReasoning {
 
 function isMaterialCompanyCatalyst(title: string): boolean {
   if (/\b(stock rises|stock falls|outperforms market|underperforms market|ex-dividend|52-week high|year-to-date decline)\b/i.test(title)) return false;
-  return /earnings|revenue|guidance|contract|order|acquisition|merger|regulat|approval|investigation|lawsuit|product|launch|validation|expansion|investment|upgrade|downgrade|price target|data cent|gpu|medical cost|defence|defense|navy|partnership|capital raise|equity offering/i.test(title);
+  return /earnings|revenue|guidance|contract|order|acquisition|merger|regulat|approval|investigation|lawsuit|product|launch|validation|expansion|investment|upgrade|downgrade|price target|data cent|gpu|medical cost|defence|defense|navy|partnership|capital raise|equity offering|\bban\b|bankruptcy|shutdown|fraud|delist|collapse|disruption|export|probe|intervention|supply chain|supplier|customer|sell|sells|buy|buys|insider|transaction/i.test(title);
 }
 
-function companyReasoning(ticker: string, headline: string): CompanyReasoning {
+function companyReasoning(ticker: string, headline: string, weightPercent = 0): CompanyReasoning {
   const company = getCompanyIdentity(ticker).displayName;
   const lower = headline.toLowerCase();
   const capitalMarkets = /upgrade|downgrade|price target|stake|shares|investment group|rating/i.test(lower);
@@ -113,7 +113,7 @@ function companyReasoning(ticker: string, headline: string): CompanyReasoning {
   const cause = capitalMarkets ? `The ${headline} capital-markets catalyst must be tested against ${profile.driver}` : `${headline} changes assumptions around ${profile.driver}`;
   return {
     whyItMatters: `${company}: ${cause}; it can reset ${profile.consequence}.`,
-    portfolioImpact: `${company}: ${profile.consequence} may change as the catalyst is incorporated. Position weight unavailable.`,
+    portfolioImpact: `${company}: ${weightPercent > 0 ? `${weightPercent}% portfolio weight. ` : "Position weight unavailable. "}${profile.consequence} may change as the catalyst is incorporated.`,
     watchNext: `${company}: Watch ${profile.watch}.`,
   };
 }
@@ -151,18 +151,25 @@ function itemPortfolioImpact(item: NewsItem, settings: UserSettings): { impactSc
 export function generateSummary(items: NewsItem[], settings: UserSettings, max = 5, excludedTitles: string[] = []): Array<{ whatHappened: string; whyItMatters: string; portfolioImpact: string; whatToWatchNext: string; relatedTickers?: string[]; sources: Array<{ name: string; url?: string }> }> {
   const sorted = withSignalTier(items).sort((a, b) => itemPortfolioImpact(b, settings).impactScore - itemPortfolioImpact(a, settings).impactScore || (b.signalConfidence ?? 0) - (a.signalConfidence ?? 0) || (b.finalScore ?? 0) - (a.finalScore ?? 0));
   const selected: NewsItem[] = [];
-  const available = sorted.filter((item) =>
-    !excludedTitles.some((title) => isSimilarHeadline(title, item.title)) &&
+  const qualifies = (item: NewsItem, exclusions: string[]) =>
+    !exclusions.some((title) => isSimilarHeadline(title, item.title)) &&
     isInstitutionalHeadline(item.title) &&
     sourceQualityScore(item) >= 8 &&
-    itemPortfolioImpact(item, settings).impactScore >= 60 &&
-    (item.signalConfidence ?? calculateSignalConfidence(item)) >= 70 &&
+    itemPortfolioImpact(item, settings).impactScore >= 55 &&
+    (item.signalConfidence ?? calculateSignalConfidence(item)) >= 65 &&
     (item.portfolioRelevance !== "Direct" || (item.relatedTickers?.length === 1 && isMaterialCompanyCatalyst(item.title))) &&
     Boolean(specificConsequence(item)) &&
-    Boolean(specificWatchNext(item))
-  );
+    Boolean(specificWatchNext(item));
+  const available = sorted.filter((item) => qualifies(item, excludedTitles));
+  const fallbackAvailable = available.length ? available : sorted.filter((item) => qualifies(item, []));
   for (const item of available) {
     if (selected.length >= max) break;
+    const repeatsTicker = item.relatedTickers?.some((ticker) => selected.some((chosen) => chosen.relatedTickers?.includes(ticker)));
+    const repeatsStory = selected.some((chosen) => sameExecutiveStory(chosen.title, item.title));
+    if (!selected.includes(item) && !repeatsTicker && !repeatsStory) selected.push(item);
+  }
+  for (const item of fallbackAvailable) {
+    if (selected.length >= Math.max(1, max)) break;
     const repeatsTicker = item.relatedTickers?.some((ticker) => selected.some((chosen) => chosen.relatedTickers?.includes(ticker)));
     const repeatsStory = selected.some((chosen) => sameExecutiveStory(chosen.title, item.title));
     if (!selected.includes(item) && !repeatsTicker && !repeatsStory) selected.push(item);
@@ -170,7 +177,7 @@ export function generateSummary(items: NewsItem[], settings: UserSettings, max =
   return selected.slice(0, max).map((item) => {
     const entity = item.relatedTickers?.join(", ") || item.region;
     const directReasoning = item.portfolioRelevance === "Direct" && item.relatedTickers?.length === 1
-      ? companyReasoning(item.relatedTickers[0], item.title)
+      ? companyReasoning(item.relatedTickers[0], item.title, portfolioWeightFor(settings, item.relatedTickers[0]))
       : undefined;
     const consequence = directReasoning?.whyItMatters ?? specificConsequence(item)!;
     const watchNext = directReasoning?.watchNext ?? specificWatchNext(item)!;
@@ -508,7 +515,7 @@ export function generatePortfolioImpactAlertsWithDiagnostics(items: NewsItem[], 
         if (/ban|restriction|miss|cut|downgrade|lawsuit|probe|fraud|delist|collapse|disruption/i.test(t)) direction = "Negative";
         else if (/beat|raise|upgrade|approval|win|launch/i.test(t)) direction = "Positive";
 
-        const reasoning = companyReasoning(ticker, item.title);
+        const reasoning = companyReasoning(ticker, item.title, portfolioWeightFor(settings, ticker));
         if (!isInstitutionalHeadline(item.title) || [reasoning.whyItMatters, reasoning.portfolioImpact, reasoning.watchNext].some(isGenericImpactText)) {
           console.warn("[Northstar Portfolio Impact Validation] generic or clickbait candidate discarded", { ticker, headline: item.title });
           continue;
@@ -613,7 +620,7 @@ export function generateWatchlistSignals(items: NewsItem[], settings: UserSettin
     if (materiality.impactScore < 40 || materiality.impactScore > 60 || confidence < 60) continue;
     const mapped = intelligenceItem(item);
     if (!mapped || selected.some((existing) => isSimilarHeadline(existing.headline, mapped.signal))) continue;
-    const reasoning = ticker ? companyReasoning(ticker, item.title) : undefined;
+    const reasoning = ticker ? companyReasoning(ticker, item.title, portfolioWeightFor(settings, ticker)) : undefined;
     selected.push({
       id: mapped.id,
       headline: mapped.signal,
@@ -664,12 +671,20 @@ export function generatePortfolioRadar(settings: UserSettings, items: NewsItem[]
     .filter((entry) => entry.impactScore > 0)
     .sort((a, b) => b.impactScore - a.impactScore || b.confidence - a.confidence);
 
+  const negativeAlert = alerts.find((alert) => alert.impactDirection === "Negative");
+  const positiveAlert = alerts.find((alert) => alert.impactDirection === "Positive");
+  const fallbackRisk = !negativeAlert
+    ? rankedItems.find((entry) => /cuts|probe|lawsuit|war|inflation|rate|sanction|regulatory|miss|downgrade/i.test(entry.item.title))?.item.title
+    : undefined;
+  const riskTitle = negativeAlert?.whatHappened ?? fallbackRisk;
+  const opportunityTitle = positiveAlert && !isSimilarHeadline(positiveAlert.whatHappened, riskTitle ?? "") ? positiveAlert.whatHappened : undefined;
+
   return {
     exposures: [...exposures.entries()]
       .map(([label, value]) => ({ label, weight: Math.round(value.weight), holdings: value.holdings }))
       .sort((a, b) => b.weight - a.weight),
-    highestRiskToday: alerts.find((alert) => alert.impactDirection === "Negative")?.whatHappened ?? rankedItems.find((entry) => /risk|falls|cuts|probe|lawsuit|war|inflation|rate/i.test(entry.item.title))?.item.title,
-    highestOpportunityToday: alerts.find((alert) => alert.impactDirection === "Positive")?.whatHappened ?? alerts[0]?.whatHappened,
+    highestRiskToday: riskTitle,
+    highestOpportunityToday: opportunityTitle,
     highestPortfolioRelevance: rankedItems[0]?.ticker,
     hasRiskModel: holdings.some((holding) => holding.weight > 0) && cashWeight(settings) !== undefined,
   };

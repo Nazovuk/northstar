@@ -8,12 +8,19 @@ export function applyPortfolioRelevance(items: NewsItem[], watchlist: string[]):
   return items.map((item) => {
     const haystack = `${item.title} ${item.summary}`.toLowerCase();
     const matchedTickers = new Set(item.relatedTickers ?? []);
+    const sectorTickers = new Set<string>();
     
     let isDirect = false;
+    let isSector = item.portfolioRelevance === "Sector";
 
     for (const ticker of (watchlist || [])) {
       if (matchedTickers.has(ticker)) {
-        isDirect = true;
+        if (item.portfolioRelevance === "Sector") {
+          isSector = true;
+          sectorTickers.add(ticker);
+        } else {
+          isDirect = true;
+        }
         continue;
       }
       
@@ -28,7 +35,12 @@ export function applyPortfolioRelevance(items: NewsItem[], watchlist: string[]):
         if (new RegExp(`\\b${entry.ticker}\\b`, "i").test(haystack)) matchFound = true;
         else if (haystack.includes(entry.companyName.toLowerCase())) matchFound = true;
         else if (entry.aliases.some(alias => haystack.includes(alias.toLowerCase()))) matchFound = true;
-        else if (entry.keywords.some(kw => haystack.includes(kw.toLowerCase()))) matchFound = true;
+
+        const sectorMatch = item.category === entry.sector || item.category === entry.industry || entry.keywords.some(kw => haystack.includes(kw.toLowerCase()));
+        if (!matchFound && sectorMatch) {
+          isSector = true;
+          sectorTickers.add(ticker);
+        }
       }
 
       if (matchFound) {
@@ -38,12 +50,12 @@ export function applyPortfolioRelevance(items: NewsItem[], watchlist: string[]):
     }
 
     let relevance = item.portfolioRelevance;
-    if (!relevance) {
-      if (isDirect) relevance = "Direct";
-      else if (sectorCategories.has(item.category)) relevance = "Sector";
-      else if (macroCategories.has(item.category)) relevance = "Macro";
-      else relevance = "Noise";
-    }
+    if (isDirect) relevance = "Direct";
+    else if (isSector || sectorCategories.has(item.category)) relevance = "Sector";
+    else if (!relevance && macroCategories.has(item.category)) relevance = "Macro";
+    else if (!relevance) relevance = "Noise";
+
+    if (relevance === "Sector") sectorTickers.forEach((ticker) => matchedTickers.add(ticker));
 
     return {
       ...item,

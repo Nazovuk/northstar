@@ -32,11 +32,12 @@ function StateBadge({ value }: { value: IntelligenceState["value"] }) {
 function NewsList({ items, detailed, portfolio }: { items: NewsItem[]; detailed: boolean; portfolio: string[] }) {
   if (!items.length) return <div className="rounded-xl bg-paper px-4 py-8 text-center text-xs font-semibold text-muted">No material signal detected</div>;
   const label = (item: NewsItem) => item.classification === "Must Know" ? "ACTIONABLE" : item.classification === "Watch" ? "SIGNAL" : "BACKGROUND";
-  const impactLabel = (item: NewsItem) => item.relatedTickers?.some((ticker) => portfolio.includes(ticker)) ? "HIGH" : item.portfolioRelevance === "Sector" ? "MEDIUM" : "LOW";
+  const impactLabel = (item: NewsItem) => item.relatedTickers?.some((ticker) => portfolio.includes(ticker)) ? "HIGH" : item.portfolioRelevance === "Macro" && portfolio.length ? "MEDIUM" : item.portfolioRelevance === "Sector" ? "MEDIUM" : "LOW";
   const affected = (item: NewsItem) => item.relatedTickers?.filter((ticker) => portfolio.includes(ticker)) ?? [];
   return <div className="divide-y divide-line">{items.map((item) => {
     const affectedHoldings = affected(item);
-    return <article key={item.id} className="group py-4 first:pt-0 last:pb-0"><div className="mb-2 flex flex-wrap items-center gap-2"><span className={`rounded-full px-2 py-1 text-[9px] font-bold uppercase tracking-wide ${item.classification === "Must Know" ? "bg-brand text-white" : item.classification === "Watch" ? "bg-accent/50 text-brand" : "bg-paper text-muted"}`}>{label(item)}</span>{(item.sourceCount ?? 1) > 1 && <span className="rounded-full bg-accent/40 px-2 py-1 text-[9px] font-bold text-brand">{item.sourceCount} kaynak</span>}</div><h3 className="text-sm font-bold leading-snug group-hover:text-brand">{item.title}</h3>{detailed && <p className="mt-1.5 text-xs leading-relaxed text-muted">{item.summary}</p>}<div className="mt-3 grid gap-2 rounded-xl bg-paper/70 p-3 text-[10px] font-bold uppercase tracking-wide text-muted"><span>Portfolio Impact: <strong className="text-brand">{impactLabel(item)}</strong></span><span>Affected Holdings: <strong className="text-ink">{affectedHoldings.length ? affectedHoldings.join(", ") : "None"}</strong></span></div><details className="mt-2 text-[10px] text-muted"><summary className="cursor-pointer font-bold text-brand/75">Neden gösteriliyor?</summary><p className="mt-2 leading-relaxed">{item.whyShown}</p><p className="mt-1 font-semibold">Eşleşme: {item.matchedInterests?.join(" · ")}</p><p className="mt-1 font-semibold">Kaynak güveni: {item.sourceReliabilityScore}/10 · {item.sourceTier ?? "unknown"} · {item.sourceCount ?? 1} kaynak</p></details><p className="mt-2 text-[9px] font-semibold uppercase tracking-wide text-muted">{item.publishedAt} · {item.sourceUrl ? <a href={item.sourceUrl} target="_blank" rel="noopener noreferrer" className="hover:text-brand hover:underline">{item.source}</a> : <span className="opacity-50">Fallback data</span>}</p></article>;
+    const affectedLabel = affectedHoldings.length ? affectedHoldings.join(", ") : item.portfolioRelevance === "Macro" && portfolio.length ? "All Holdings (Macro)" : "None";
+    return <article key={item.id} className="group py-4 first:pt-0 last:pb-0"><div className="mb-2 flex flex-wrap items-center gap-2"><span className={`rounded-full px-2 py-1 text-[9px] font-bold uppercase tracking-wide ${item.classification === "Must Know" ? "bg-brand text-white" : item.classification === "Watch" ? "bg-accent/50 text-brand" : "bg-paper text-muted"}`}>{label(item)}</span>{(item.sourceCount ?? 1) > 1 && <span className="rounded-full bg-accent/40 px-2 py-1 text-[9px] font-bold text-brand">{item.sourceCount} kaynak</span>}</div><h3 className="text-sm font-bold leading-snug group-hover:text-brand">{item.title}</h3>{detailed && <p className="mt-1.5 text-xs leading-relaxed text-muted">{item.summary}</p>}<div className="mt-3 grid gap-2 rounded-xl bg-paper/70 p-3 text-[10px] font-bold uppercase tracking-wide text-muted"><span>Portfolio Impact: <strong className="text-brand">{impactLabel(item)}</strong></span><span>Affected Holdings: <strong className="text-ink">{affectedLabel}</strong></span></div><details className="mt-2 text-[10px] text-muted"><summary className="cursor-pointer font-bold text-brand/75">Neden gösteriliyor?</summary><p className="mt-2 leading-relaxed">{item.whyShown}</p><p className="mt-1 font-semibold">Eşleşme: {item.matchedInterests?.join(" · ")}</p><p className="mt-1 font-semibold">Kaynak güveni: {item.sourceReliabilityScore}/10 · {item.sourceTier ?? "unknown"} · {item.sourceCount ?? 1} kaynak</p></details><p className="mt-2 text-[9px] font-semibold uppercase tracking-wide text-muted">{item.publishedAt} · {item.sourceUrl ? <a href={item.sourceUrl} target="_blank" rel="noopener noreferrer" className="hover:text-brand hover:underline">{item.source}</a> : <span className="opacity-50">Fallback data</span>}</p></article>;
   })}</div>;
 }
 
@@ -232,36 +233,42 @@ export function Dashboard() {
     <section className="card overflow-hidden border-brand/20 bg-white p-5 sm:p-8">
       <SectionHeader kicker="01 · Executive Brief" title="Intelligence Summary" action={<Sparkles className="text-brand" size={18} />} />
       <div className="mt-6 space-y-6">
-        {activeBrief.summary.slice(0, summaryCount).map((item, i) => (
-          <div key={i} className="border-l-2 border-brand/20 pl-5 py-2">
-            <div className="grid md:grid-cols-2 xl:grid-cols-4 gap-6">
-              <div>
-                <p className="text-[10px] font-bold uppercase tracking-wider text-muted mb-1.5">What Happened</p>
-                <p className="text-sm font-semibold leading-relaxed">{item.whatHappened}</p>
-                {item.sources && item.sources.length > 0 && (
-                  <p className="mt-2 text-[10px] text-muted">Kaynaklar: {item.sources.map((s, idx) => (
-                    <span key={idx}>
-                      {s.url ? <a href={s.url} target="_blank" rel="noopener noreferrer" className="hover:text-brand hover:underline">{s.name}</a> : <span className="opacity-50">Fallback data</span>}
-                      {idx < item.sources!.length - 1 ? ", " : ""}
-                    </span>
-                  ))}</p>
-                )}
-              </div>
-              <div>
-                <p className="text-[10px] font-bold uppercase tracking-wider text-muted mb-1.5">Why It Matters</p>
-                <p className="text-sm text-stone-700 leading-relaxed">{item.whyItMatters}</p>
-              </div>
-              <div className="bg-paper p-3 rounded-xl border border-line">
-                <p className="text-[10px] font-bold uppercase tracking-wider text-brand mb-1.5">Portfolio Impact</p>
-                <p className="text-xs font-bold text-brand/80 leading-relaxed">{item.portfolioImpact}</p>
-              </div>
-              {item.whatToWatchNext && <div>
-                <p className="text-[10px] font-bold uppercase tracking-wider text-muted mb-1.5">What To Watch Next</p>
-                <p className="text-xs font-semibold text-stone-700 leading-relaxed">{item.whatToWatchNext}</p>
-              </div>}
-            </div>
+        {activeBrief.summary.length === 0 ? (
+          <div className="rounded-xl bg-paper px-4 py-8 text-center text-xs font-semibold text-muted">
+            No material portfolio-relevant intelligence detected in this scan.
           </div>
-        ))}
+        ) : (
+          activeBrief.summary.slice(0, summaryCount).map((item, i) => (
+            <div key={i} className="border-l-2 border-brand/20 pl-5 py-2">
+              <div className="grid md:grid-cols-2 xl:grid-cols-4 gap-6">
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-muted mb-1.5">What Happened</p>
+                  <p className="text-sm font-semibold leading-relaxed">{item.whatHappened}</p>
+                  {item.sources && item.sources.length > 0 && (
+                    <p className="mt-2 text-[10px] text-muted">Kaynaklar: {item.sources.map((s, idx) => (
+                      <span key={idx}>
+                        {s.url ? <a href={s.url} target="_blank" rel="noopener noreferrer" className="hover:text-brand hover:underline">{s.name}</a> : <span className="opacity-50">Fallback data</span>}
+                        {idx < item.sources!.length - 1 ? ", " : ""}
+                      </span>
+                    ))}</p>
+                  )}
+                </div>
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-muted mb-1.5">Why It Matters</p>
+                  <p className="text-sm text-stone-700 leading-relaxed">{item.whyItMatters}</p>
+                </div>
+                <div className="bg-paper p-3 rounded-xl border border-line">
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-brand mb-1.5">Portfolio Impact</p>
+                  <p className="text-xs font-bold text-brand/80 leading-relaxed">{item.portfolioImpact}</p>
+                </div>
+                {item.whatToWatchNext && <div>
+                  <p className="text-[10px] font-bold uppercase tracking-wider text-muted mb-1.5">What To Watch Next</p>
+                  <p className="text-xs font-semibold text-stone-700 leading-relaxed">{item.whatToWatchNext}</p>
+                </div>}
+              </div>
+            </div>
+          ))
+        )}
       </div>
     </section>
 

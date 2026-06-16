@@ -87,7 +87,7 @@ export async function generateDailyBrief(options?: { mode?: DataMode; settings?:
   const portfolioApplied = applyPortfolioRelevance(rawItems, settings.watchlist || []);
   const settingsApplied = applySettings(portfolioApplied, settings);
   const deduplicated = deduplicateNews(settingsApplied);
-  const scored = filterAndScore(settingsApplied);
+  const scored = filterAndScore(deduplicated);
   const kept = scored.filter((item) => item.classification !== "Ignore");
   const qualifiedRegional = qualifyRegionalItems(kept);
   const qualifiedTurkey = qualifyTurkeyItems(scored, Math.min(3, settings.maxNewsPerSection));
