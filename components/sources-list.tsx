@@ -4,6 +4,7 @@ import type { UserSettings } from "@/types";
 import { defaultSettings } from "@/lib/mock-data/data";
 import { WatchlistRegistry } from "@/types/watchlist";
 import { useEffect, useState } from "react";
+import { normalizePortfolioHoldings } from "@/lib/briefing/portfolioWeights";
 
 interface SourceStatus {
   id: string;
@@ -33,40 +34,38 @@ export function SourcesList({ initialSources }: { initialSources: SourceStatus[]
     setHydrated(true);
   }, []);
 
-  useEffect(() => {
-    if (!hydrated) return;
-    localStorage.setItem("northstar-settings", JSON.stringify(settings));
-    window.dispatchEvent(new CustomEvent("northstar-settings-updated", { detail: settings }));
-  }, [hydrated, settings]);
-
   const updateSource = (sourceName: string, enabled: boolean, priority: "High" | "Medium" | "Low") => {
     const nextStates = { ...(settings.sourceStates ?? {}) };
     nextStates[sourceName] = { enabled, priority };
-    setSettings(prev => ({ ...prev, sourceStates: nextStates }));
+    const nextSettings = { ...settings, sourceStates: nextStates };
+    setSettings(nextSettings);
+    localStorage.setItem("northstar-settings", JSON.stringify(nextSettings));
+    window.dispatchEvent(new CustomEvent("northstar-settings-updated", { detail: nextSettings }));
   };
 
   if (!hydrated) return <div className="card h-40 animate-pulse bg-paper" />;
 
-  const currentWatchlist = Array.isArray(settings.watchlist) ? settings.watchlist : [];
+  const activeHoldings = normalizePortfolioHoldings(settings).filter((holding) => holding.weight > 0);
 
   return (
     <div className="space-y-6">
       {/* Portfolio Watchlist Section */}
       <section className="card p-6">
         <p className="eyebrow">Portfolio</p>
-        <h2 className="mt-1 font-display text-2xl font-semibold">Portfolio Scope</h2>
+        <h2 className="mt-1 font-display text-2xl font-semibold">Active Portfolio Scope</h2>
         <p className="mt-2 text-sm text-muted">Portföy artık Settings → Portfolio bölümünden ticker ve ağırlıkla yönetilir. Bu sayfa yalnızca aktif kaynak durumunu gösterir.</p>
         
         <div className="mt-5 flex flex-wrap gap-2">
-          {currentWatchlist.map(ticker => {
+          {activeHoldings.map(holding => {
+            const ticker = holding.ticker;
             const w = WatchlistRegistry.find(x => x.ticker === ticker);
             return (
               <span key={ticker} className="flex items-center gap-2 rounded-full bg-brand pl-3 pr-2 py-1.5 text-xs font-bold text-white">
-                {ticker} {w && <span className="font-normal opacity-70">({w.companyName})</span>}
+                {ticker} ({holding.weight}%) {w && <span className="font-normal opacity-70">({w.companyName})</span>}
               </span>
             );
           })}
-          {currentWatchlist.length === 0 && <span className="text-sm font-semibold text-muted">İzleme listesi boş.</span>}
+          {activeHoldings.length === 0 && <span className="text-sm font-semibold text-muted">Aktif portföy boş.</span>}
         </div>
       </section>
 

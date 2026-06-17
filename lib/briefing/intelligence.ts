@@ -151,15 +151,43 @@ function itemPortfolioImpact(item: NewsItem, settings: UserSettings): { impactSc
 export function generateSummary(items: NewsItem[], settings: UserSettings, max = 5, excludedTitles: string[] = []): Array<{ whatHappened: string; whyItMatters: string; portfolioImpact: string; whatToWatchNext: string; relatedTickers?: string[]; sources: Array<{ name: string; url?: string }> }> {
   const sorted = withSignalTier(items).sort((a, b) => itemPortfolioImpact(b, settings).impactScore - itemPortfolioImpact(a, settings).impactScore || (b.signalConfidence ?? 0) - (a.signalConfidence ?? 0) || (b.finalScore ?? 0) - (a.finalScore ?? 0));
   const selected: NewsItem[] = [];
-  const qualifies = (item: NewsItem, exclusions: string[]) =>
-    !exclusions.some((title) => isSimilarHeadline(title, item.title)) &&
-    isInstitutionalHeadline(item.title) &&
-    sourceQualityScore(item) >= 8 &&
-    itemPortfolioImpact(item, settings).impactScore >= 55 &&
-    (item.signalConfidence ?? calculateSignalConfidence(item)) >= 65 &&
-    (item.portfolioRelevance !== "Direct" || (item.relatedTickers?.length === 1 && isMaterialCompanyCatalyst(item.title))) &&
-    Boolean(specificConsequence(item)) &&
-    Boolean(specificWatchNext(item));
+  const qualifies = (item: NewsItem, exclusions: string[]) => {
+    if (exclusions.some((title) => isSimilarHeadline(title, item.title))) return false;
+    if (!isInstitutionalHeadline(item.title)) return false;
+
+    const directTickersWithWeight = item.relatedTickers?.filter(t => portfolioWeightFor(settings, t) > 0) ?? [];
+    const isDirectActiveHolding = directTickersWithWeight.length > 0;
+
+    if (isDirectActiveHolding) {
+      const impact = itemPortfolioImpact(item, settings).impactScore;
+      if (impact < 55) return false;
+
+      const confidence = item.signalConfidence ?? calculateSignalConfidence(item);
+      if (confidence < 50) return false;
+
+      const genericCommentaryPattern = /\b(should you buy|still too expensive|stock valuation check|is it time to buy|investors search|why .* is falling|why .* is rising|is .* stock a buy|where will .* be in 5 years|is it too late to buy)\b/i;
+      if (genericCommentaryPattern.test(item.title)) return false;
+
+      const lowQualityValuationPattern = /valuation check|price check|worth buying|expensive/i;
+      if (lowQualityValuationPattern.test(item.title)) return false;
+
+      const hasMaterialCatalyst = isMaterialCompanyCatalyst(item.title);
+      const isHighQualityAnalystAction = /upgrade|downgrade|price target|target reset|rating|analyst/i.test(item.title);
+      const isHighQualitySource = item.sourceTier === "official" || item.sourceTier === "major" || sourceQualityScore(item) >= 7;
+      const isHighQuality = isHighQualityAnalystAction || isHighQualitySource;
+
+      if (!hasMaterialCatalyst && !isHighQuality) return false;
+
+      return Boolean(specificConsequence(item)) && Boolean(specificWatchNext(item));
+    }
+
+    return sourceQualityScore(item) >= 8 &&
+      itemPortfolioImpact(item, settings).impactScore >= 55 &&
+      (item.signalConfidence ?? calculateSignalConfidence(item)) >= 65 &&
+      (item.portfolioRelevance !== "Direct" || (item.relatedTickers?.length === 1 && isMaterialCompanyCatalyst(item.title))) &&
+      Boolean(specificConsequence(item)) &&
+      Boolean(specificWatchNext(item));
+  };
   const available = sorted.filter((item) => qualifies(item, excludedTitles));
   const fallbackAvailable = available.length ? available : sorted.filter((item) => qualifies(item, []));
   for (const item of available) {
@@ -653,7 +681,12 @@ export function generateVerdict(items: NewsItem[], _markets: MarketItem[], riskA
 
 export function generatePortfolioRadar(settings: UserSettings, items: NewsItem[], alerts: import("@/types").PortfolioImpactAlert[]): PortfolioRadar | undefined {
   const holdings = normalizePortfolioHoldings(settings);
-  const invested = holdings.filter((holding) => holding.assetClass !== "cash" && holding.ticker !== "CASH");
+  const hasActiveHoldings = holdings.some((h) => h.weight > 0);
+  const invested = holdings.filter((holding) => 
+    holding.assetClass !== "cash" && 
+    holding.ticker !== "CASH" && 
+    (!hasActiveHoldings || holding.weight > 0)
+  );
   if (!invested.length) return undefined;
 
   const exposures = new Map<string, { weight: number; holdings: string[] }>();

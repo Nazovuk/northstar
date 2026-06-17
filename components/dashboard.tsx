@@ -29,14 +29,69 @@ function StateBadge({ value }: { value: IntelligenceState["value"] }) {
   return <span className={`px-2 py-1 rounded-md text-[10px] font-bold uppercase tracking-wider ${colors[value]}`}>{value}</span>;
 }
 
+function isMacroOrSectorRelevant(item: NewsItem): boolean {
+  const text = `${item.title} ${item.summary ?? ""}`.toLowerCase();
+  
+  // 1. Fed decision / Fed surprise / central banks
+  if (text.includes("fed ") || text.includes("fed's") || text.includes("fomc") || text.includes("interest rate") || text.includes("faiz kararı") || text.includes("faiz oran") || text.includes("faiz indirim") || text.includes("faiz artır")) {
+    return true;
+  }
+  // 2. CPI or inflation shock
+  if (text.includes("cpi") || text.includes("inflation") || text.includes("enflasyon")) {
+    return true;
+  }
+  // 3. Oil shock
+  if (text.includes("oil shock") || text.includes("petrol şoku") || text.includes("brent crude") || text.includes("oil supply") || text.includes("oil price") || text.includes("petrol fiyat")) {
+    return true;
+  }
+  // 4. War escalation
+  if (text.includes("war escalation") || text.includes("savaş tırman") || text.includes("military action") || text.includes("military escalation") || text.includes("invasion") || text.includes("jeopolitik gerilim")) {
+    return true;
+  }
+  // 5. Systemic banking risk
+  if (text.includes("systemic risk") || text.includes("banking risk") || text.includes("bankacılık riski") || text.includes("liquidity crisis") || text.includes("banking crisis") || text.includes("bank run") || text.includes("bank failure") || text.includes("bankacılık krizi")) {
+    return true;
+  }
+  // 6. Major sanctions
+  if (text.includes("sanction") || text.includes("yaptırım") || text.includes("embargo") || text.includes("ambargo")) {
+    return true;
+  }
+  // 7. Direct AI / semiconductor / data-centre sector relevance
+  const sectorKeywords = [
+    "semiconductor", "yarı iletken", "ai chips", "gpu", "data center", "data centre", "veri merkezi",
+    "nvidia", "amd", "tsmc", "intel", "asml", "mi300", "h100", "epyc", "ryzen", "yapay zekâ", "yapay zeka",
+    "ai platform", "clinical ai", "precision medicine"
+  ];
+  if (sectorKeywords.some(keyword => text.includes(keyword))) {
+    return true;
+  }
+
+  return false;
+}
+
 function NewsList({ items, detailed, portfolio }: { items: NewsItem[]; detailed: boolean; portfolio: string[] }) {
   if (!items.length) return <div className="rounded-xl bg-paper px-4 py-8 text-center text-xs font-semibold text-muted">No material signal detected</div>;
   const label = (item: NewsItem) => item.classification === "Must Know" ? "ACTIONABLE" : item.classification === "Watch" ? "SIGNAL" : "BACKGROUND";
-  const impactLabel = (item: NewsItem) => item.relatedTickers?.some((ticker) => portfolio.includes(ticker)) ? "HIGH" : item.portfolioRelevance === "Macro" && portfolio.length ? "MEDIUM" : item.portfolioRelevance === "Sector" ? "MEDIUM" : "LOW";
+  
+  const impactLabel = (item: NewsItem) => {
+    if (item.relatedTickers?.some((ticker) => portfolio.includes(ticker))) {
+      return "HIGH";
+    }
+    if ((item.portfolioRelevance === "Macro" || item.portfolioRelevance === "Sector") && isMacroOrSectorRelevant(item)) {
+      return "MEDIUM";
+    }
+    return "LOW";
+  };
+
   const affected = (item: NewsItem) => item.relatedTickers?.filter((ticker) => portfolio.includes(ticker)) ?? [];
+
   return <div className="divide-y divide-line">{items.map((item) => {
     const affectedHoldings = affected(item);
-    const affectedLabel = affectedHoldings.length ? affectedHoldings.join(", ") : item.portfolioRelevance === "Macro" && portfolio.length ? "All Holdings (Macro)" : "None";
+    const affectedLabel = affectedHoldings.length 
+      ? affectedHoldings.join(", ") 
+      : ((item.portfolioRelevance === "Macro" || item.portfolioRelevance === "Sector") && isMacroOrSectorRelevant(item) && portfolio.length) 
+        ? "All Holdings (Macro)" 
+        : "None";
     return <article key={item.id} className="group py-4 first:pt-0 last:pb-0"><div className="mb-2 flex flex-wrap items-center gap-2"><span className={`rounded-full px-2 py-1 text-[9px] font-bold uppercase tracking-wide ${item.classification === "Must Know" ? "bg-brand text-white" : item.classification === "Watch" ? "bg-accent/50 text-brand" : "bg-paper text-muted"}`}>{label(item)}</span>{(item.sourceCount ?? 1) > 1 && <span className="rounded-full bg-accent/40 px-2 py-1 text-[9px] font-bold text-brand">{item.sourceCount} kaynak</span>}</div><h3 className="text-sm font-bold leading-snug group-hover:text-brand">{item.title}</h3>{detailed && <p className="mt-1.5 text-xs leading-relaxed text-muted">{item.summary}</p>}<div className="mt-3 grid gap-2 rounded-xl bg-paper/70 p-3 text-[10px] font-bold uppercase tracking-wide text-muted"><span>Portfolio Impact: <strong className="text-brand">{impactLabel(item)}</strong></span><span>Affected Holdings: <strong className="text-ink">{affectedLabel}</strong></span></div><details className="mt-2 text-[10px] text-muted"><summary className="cursor-pointer font-bold text-brand/75">Neden gösteriliyor?</summary><p className="mt-2 leading-relaxed">{item.whyShown}</p><p className="mt-1 font-semibold">Eşleşme: {item.matchedInterests?.join(" · ")}</p><p className="mt-1 font-semibold">Kaynak güveni: {item.sourceReliabilityScore}/10 · {item.sourceTier ?? "unknown"} · {item.sourceCount ?? 1} kaynak</p></details><p className="mt-2 text-[9px] font-semibold uppercase tracking-wide text-muted">{item.publishedAt} · {item.sourceUrl ? <a href={item.sourceUrl} target="_blank" rel="noopener noreferrer" className="hover:text-brand hover:underline">{item.source}</a> : <span className="opacity-50">Fallback data</span>}</p></article>;
   })}</div>;
 }
