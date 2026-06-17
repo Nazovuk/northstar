@@ -51,6 +51,7 @@ export function Dashboard() {
   const [briefDate, setBriefDate] = useState("");
   const [sourceWarning, setSourceWarning] = useState<string>();
   const [portfolioFilter, setPortfolioFilter] = useState<"All" | "Signals Only" | "No Signals" | "High Impact">("All");
+  const [corruptedWarning, setCorruptedWarning] = useState(false);
 
   async function loadBrief(nextSettings: UserSettings, showLoading = true) {
     if (showLoading) setRefreshing(true);
@@ -73,7 +74,21 @@ export function Dashboard() {
   useEffect(() => {
     const read = () => {
       const stored = localStorage.getItem("northstar-settings");
-      let next = stored ? JSON.parse(stored) as UserSettings : defaultSettings;
+      let next = defaultSettings;
+      
+      if (stored) {
+        try {
+          const parsed = JSON.parse(stored);
+          if (typeof parsed !== "object" || parsed === null) {
+            throw new Error("Invalid format");
+          }
+          next = parsed;
+          setCorruptedWarning(false);
+        } catch (e) {
+          next = defaultSettings;
+          setCorruptedWarning(true);
+        }
+      }
       
       // Fallback/migration for legacy portfolio field
       if (!next.watchlist || !Array.isArray(next.watchlist)) {
@@ -133,6 +148,12 @@ export function Dashboard() {
     : qualifyRegionalItems(sortedNews.filter(n => n.region === region && n.classification !== "Ignore")).slice(0, regionalLimit);
 
   return <div className="space-y-10 relative">
+    {corruptedWarning && (
+      <div className="rounded-xl border border-amber-300 bg-amber-50 p-4 text-xs font-semibold text-amber-800 flex justify-between items-center shadow-sm">
+        <span>Uyarı: Kaydedilmiş tercihleriniz bozuk veya geçersiz bir formatta bulundu. Varsayılan ayarlar geri yüklendi.</span>
+        <button onClick={() => setCorruptedWarning(false)} className="text-amber-600 hover:text-amber-900 font-bold ml-2">Kapat</button>
+      </div>
+    )}
     {/* 1. Sticky Header + Market Pulse & Intelligence States */}
     <div className="md:sticky md:top-0 md:z-50 md:bg-white/90 md:backdrop-blur-xl md:border-b md:border-line md:pb-4 md:shadow-sm space-y-4 px-4 sm:px-6 -mx-4 sm:-mx-6 relative pb-4 pt-4 border-b border-line bg-transparent">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
