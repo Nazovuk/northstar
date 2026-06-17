@@ -6,6 +6,7 @@ import { calculatePortfolioImpactScore, isPortfolioValuationRelevantDailyFlow, m
 import { cashWeight, normalizePortfolioHoldings, portfolioTickers, portfolioWeightFor } from "@/lib/briefing/portfolioWeights";
 import { WatchlistRegistry } from "@/types/watchlist";
 import { calculateExecutivePriority, generateWatchlistConviction, generateRiskReason, generateActionBias, resolveSourceTrust } from "@/lib/briefing/phase2Engine";
+import { generateEventReasoning } from "@/lib/briefing/eventReasoning";
 
 const priority = (item: NewsItem) => item.portfolioRelevance === "Direct" ? 0 : item.category === "Markets" ? 1 : item.region === "UK" ? 2 : item.region === "Türkiye" ? 3 : 4;
 const sourceTierScore = { official: 10, major: 9, specialist: 6, unknown: 3 } as const;
@@ -187,13 +188,14 @@ export function generateSummary(items: NewsItem[], settings: UserSettings, max =
       if (lowQualityValuationPattern.test(item.title)) return false;
 
       const hasMaterialCatalyst = isMaterialCompanyCatalyst(item.title);
-      const isHighQualityAnalystAction = /upgrade|downgrade|price target|target reset|rating|analyst/i.test(item.title);
+      const isHighQualityAnalystAction = /upgrade|downgrade|price target|target reset|rating|analyst|clinical|validation|fda|earnings|guidance|contract|acquisition/i.test(item.title);
       const isHighQualitySource = item.sourceTier === "official" || item.sourceTier === "major" || sourceQualityScore(item) >= 7;
       const isHighQuality = isHighQualityAnalystAction || isHighQualitySource;
 
       if (!hasMaterialCatalyst && !isHighQuality) return false;
 
-      return Boolean(specificConsequence(item)) && Boolean(specificWatchNext(item));
+      // Phase 2.2: direct active-holding items always pass — generateEventReasoning provides reasoning
+      return true;
     }
 
     return sourceQualityScore(item) >= 8 &&
@@ -218,13 +220,30 @@ export function generateSummary(items: NewsItem[], settings: UserSettings, max =
     if (!selected.includes(item) && !repeatsTicker && !repeatsStory) selected.push(item);
   }
   return selected.slice(0, max).map((item) => {
+    const ticker = item.relatedTickers?.find((t) => portfolioTickers(settings).includes(t));
     const entity = item.relatedTickers?.join(", ") || item.region;
-    const directReasoning = item.portfolioRelevance === "Direct" && item.relatedTickers?.length === 1
-      ? companyReasoning(item.relatedTickers[0], item.title, portfolioWeightFor(settings, item.relatedTickers[0]))
+    const execPriority = calculateExecutivePriority(item, settings);
+
+    // Phase 2.2: Use event-specific reasoning for portfolio-direct items
+    if (ticker && item.portfolioRelevance === "Direct") {
+      const eventReasoning = generateEventReasoning(item, ticker, settings);
+      return {
+        whatHappened: item.title,
+        whyItMatters: eventReasoning.whyItMatters,
+        portfolioImpact: eventReasoning.portfolioImpact,
+        whatToWatchNext: eventReasoning.whatToWatchNext,
+        relatedTickers: item.relatedTickers,
+        sources: [{ name: item.source, url: item.url || item.sourceUrl }],
+        executivePriority: { score: execPriority.score, tier: execPriority.tier, label: execPriority.label },
+      };
+    }
+
+    // Fallback: use generic intelligence quality functions for non-portfolio items
+    const directReasoning = ticker && item.relatedTickers?.length === 1
+      ? companyReasoning(ticker, item.title, portfolioWeightFor(settings, ticker))
       : undefined;
     const consequence = directReasoning?.whyItMatters ?? specificConsequence(item)!;
     const watchNext = directReasoning?.watchNext ?? specificWatchNext(item)!;
-    const execPriority = calculateExecutivePriority(item, settings);
     return {
       whatHappened: item.title,
       whyItMatters: `${entity} → ${consequence}`,

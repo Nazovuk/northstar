@@ -135,6 +135,23 @@ export async function generateDailyBrief(options?: { mode?: DataMode; settings?:
   const tickerMismatchIgnored = kept.filter((item) => item.candidateTicker && !item.relatedTickers?.includes(item.candidateTicker)).length;
 
 
+  // World News: build with diagnostic logging and macro fallback
+  const worldRaw = scored.filter((item) => item.region === "Dünya");
+  const worldFiltered = qualifiedRegional.filter((item) => item.region === "Dünya");
+  console.info("[Northstar World News]", {
+    WORLD_RAW: worldRaw.length,
+    WORLD_FILTERED: worldFiltered.length,
+    WORLD_FINAL: Math.min(worldFiltered.length, settings.maxNewsPerSection),
+  });
+
+  // Fallback: if filtered world list is empty but raw macro items exist, show best quality macro
+  const worldFinal: typeof worldFiltered = worldFiltered.length > 0
+    ? worldFiltered.slice(0, settings.maxNewsPerSection)
+    : worldRaw
+        .filter((item) => item.sourceTier !== "unknown" && !suppressionReason(item))
+        .sort((a, b) => (b.finalScore ?? 0) - (a.finalScore ?? 0))
+        .slice(0, settings.maxNewsPerSection);
+
   return {
     mode,
     rawCount,
@@ -157,7 +174,7 @@ export async function generateDailyBrief(options?: { mode?: DataMode; settings?:
       regionalNews: {
         UK: qualifiedRegional.filter((item) => item.region === "UK").slice(0, settings.maxNewsPerSection),
         Türkiye: qualifiedTurkey,
-        Dünya: qualifiedRegional.filter((item) => item.region === "Dünya").slice(0, settings.maxNewsPerSection),
+        Dünya: worldFinal,
       },
       stats: {
         scanned: rawCount,

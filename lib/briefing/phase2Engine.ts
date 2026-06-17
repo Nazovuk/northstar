@@ -8,6 +8,7 @@
 import type { NewsItem, NorthstarVerdict, PortfolioImpactAlert, UserSettings, WatchlistSignal } from "@/types";
 import { normalizePortfolioHoldings, portfolioTickers, portfolioWeightFor } from "@/lib/briefing/portfolioWeights";
 import { WatchlistRegistry } from "@/types/watchlist";
+import { classifyEventType, EVENT_TIER } from "@/lib/briefing/eventClassifier";
 
 // ============================================================
 // 4. SOURCE TRUST SCORE
@@ -102,25 +103,22 @@ const TIER3_PATTERNS =
 
 /**
  * Calculates the executive priority tier and score for a news item.
- * Tier 1 = 100 pts (earnings, guidance, regulatory, major analyst)
- * Tier 2 = 70 pts (insider buy, product launch, partnership, acquisition)
- * Tier 3 = 40 pts (insider sell, conference commentary, small analyst note)
+ * Uses the event classifier for deterministic tier mapping:
+ * - Tier 1 (100): earnings, guidance, analyst upgrade/downgrade, clinical result, regulatory
+ * - Tier 2 (70): contract win, acquisition, insider buy, product launch, partnership, macro
+ * - Tier 3 (40): insider sale, ownership change, other
  */
 export function calculateExecutivePriority(item: NewsItem, _settings?: UserSettings): ExecutivePriorityResult {
-  const text = `${item.title} ${item.summary ?? ""}`;
-
-  if (TIER1_PATTERNS.test(text)) {
-    return { score: 100, tier: "Tier 1", label: "Tier 1 — Major Catalyst" };
-  }
-  if (TIER2_PATTERNS.test(text)) {
-    return { score: 70, tier: "Tier 2", label: "Tier 2 — Notable Development" };
-  }
-  if (TIER3_PATTERNS.test(text)) {
-    return { score: 40, tier: "Tier 3", label: "Tier 3 — Minor Signal" };
-  }
-
-  // Default — unclassified
-  return { score: 40, tier: "Tier 3", label: "Tier 3 — Minor Signal" };
+  const classification = classifyEventType(item);
+  const tier = EVENT_TIER[classification.eventType];
+  const score = tier === 1 ? 100 : tier === 2 ? 70 : 40;
+  const tierLabel = `Tier ${tier}` as ExecutiveTier;
+  const labels: Record<1 | 2 | 3, string> = {
+    1: `Tier 1 — ${classification.label}`,
+    2: `Tier 2 — ${classification.label}`,
+    3: `Tier 3 — ${classification.label}`,
+  };
+  return { score, tier: tierLabel, label: labels[tier] };
 }
 
 // ============================================================
@@ -246,35 +244,37 @@ export function generateWatchlistConviction(
     return !isNaN(pub) && pub >= cutoff;
   });
 
-  let positiveCount = 0;
-  let negativeCount = 0;
+  let positiveScore = 0;
+  let negativeScore = 0;
   const evidence: string[] = [];
 
   for (const item of relevant) {
     const trust = resolveSourceTrust(item.source);
+    // Trust multiplier is applied — not voided
     const trustMultiplier = trust >= 100 ? 1.4 : trust >= 80 ? 1.2 : trust >= 60 ? 1.0 : 0.7;
     if (POSITIVE_CATALYST_PATTERNS.test(item.title)) {
-      positiveCount++;
+      positiveScore += 1 * trustMultiplier;
       evidence.push(`+ ${item.title.slice(0, 60)}`);
     } else if (NEGATIVE_CATALYST_PATTERNS.test(item.title)) {
-      negativeCount++;
+      negativeScore += 1 * trustMultiplier;
       evidence.push(`- ${item.title.slice(0, 60)}`);
     }
-    void trustMultiplier; // used in score calculation below
   }
 
   // Score: starts at 50 (neutral), positive catalysts push up, negative push down
   // Weight amplifies signals for larger positions
   const weightAmplifier = 1 + Math.min(0.5, weight / 100);
-  const positivePoints = positiveCount * 12 * weightAmplifier;
-  const negativePoints = negativeCount * 12 * weightAmplifier;
+  const positivePoints = positiveScore * 12 * weightAmplifier;
+  const negativePoints = negativeScore * 12 * weightAmplifier;
   const rawScore = 50 + positivePoints - negativePoints;
   const score = Math.max(0, Math.min(100, Math.round(rawScore)));
 
   let label: ConvictionLabel = "Neutral";
-  if (score >= 65) label = "Bullish";
-  else if (score <= 40) label = "Bearish";
+  if (score > 75) label = "Bullish";
+  else if (score < 40) label = "Bearish";
 
+  const positiveCount = Math.round(positiveScore);
+  const negativeCount = Math.round(negativeScore);
   return { ticker, score, label, positiveCount, negativeCount, evidence: evidence.slice(0, 5) };
 }
 
@@ -508,14 +508,25 @@ export function calculateBriefingQuality(
   const noisePenalty = Math.round((lowTrustCount / items.length) * 100);
 
   const raw =
-    sourceQuality * 0.25 +
-    portfolioCoverage * 0.25 +
+    sourceQuality * 0.30 +
+    portfolioCoverage * 0.30 +
     freshness * 0.20 +
-    signalStrength * 0.20 -
-    noisePenalty * 0.10;
+    signalStrength * 0.20;
 
   const score = Math.max(0, Math.min(100, Math.round(raw)));
   const grade = score >= 85 ? "Strong" : score >= 70 ? "Acceptable" : "Weak";
+
+  if (process.env.NODE_ENV === "development" || process.env.VERCEL_ENV === "production") {
+    console.info("[Northstar Briefing Quality]", {
+      sourceQuality,
+      portfolioCoverage,
+      freshness,
+      signalStrength,
+      noisePenalty,
+      finalQuality: score,
+      grade,
+    });
+  }
 
   return {
     score,
