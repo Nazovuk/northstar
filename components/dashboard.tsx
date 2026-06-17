@@ -116,7 +116,10 @@ export function Dashboard() {
       const result = await response.json() as BriefGenerationResult;
       setActiveBrief(result.brief);
       localStorage.setItem("northstar-last-diagnostics", JSON.stringify({ noiseSummary: result.brief.noiseSummary, portfolioDiagnostics: result.brief.portfolioDiagnostics, generatedAt: result.brief.generatedAt }));
-      setUpdated(result.brief.markets[0]?.updatedAt ?? londonTime(result.brief.generatedAt ?? Date.now()));
+      const newTimestamp = result.brief.markets[0]?.updatedAt ?? londonTime(result.brief.generatedAt ?? Date.now());
+      setUpdated(newTimestamp);
+      localStorage.setItem("northstar-last-updated", newTimestamp);
+      localStorage.setItem("northstar-cached-brief", JSON.stringify(result.brief));
       const unavailable = result.sourceStatuses.filter((source) => source.enabled && source.status === "unavailable");
       setSourceWarning(unavailable.length ? `${unavailable.length} canlı kaynak geçici olarak kullanılamıyor; panel güvenli biçimde devam ediyor.` : undefined);
     } catch {
@@ -156,6 +159,25 @@ export function Dashboard() {
       }
 
       setSettings(next);
+
+      const cachedBriefStr = localStorage.getItem("northstar-cached-brief");
+      const cachedUpdated = localStorage.getItem("northstar-last-updated");
+      if (cachedBriefStr) {
+        try {
+          const parsedBrief = JSON.parse(cachedBriefStr);
+          setActiveBrief(parsedBrief);
+        } catch {}
+      }
+      if (cachedUpdated) {
+        setUpdated(cachedUpdated);
+      } else if (cachedBriefStr) {
+        try {
+          const parsedBrief = JSON.parse(cachedBriefStr);
+          const t = parsedBrief.markets[0]?.updatedAt ?? londonTime(parsedBrief.generatedAt ?? Date.now());
+          setUpdated(t);
+        } catch {}
+      }
+
       void loadBrief(next, false);
     };
     const custom = (event: Event) => { const next = (event as CustomEvent<UserSettings>).detail; setSettings(next); void loadBrief(next, false); };
