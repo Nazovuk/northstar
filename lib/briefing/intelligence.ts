@@ -5,6 +5,7 @@ import { isInstitutionalHeadline } from "@/lib/filtering/headlineQuality";
 import { calculatePortfolioImpactScore, isPortfolioValuationRelevantDailyFlow, materialCatalystRejectionReason } from "@/lib/filtering/portfolioImpact";
 import { cashWeight, normalizePortfolioHoldings, portfolioTickers, portfolioWeightFor } from "@/lib/briefing/portfolioWeights";
 import { WatchlistRegistry } from "@/types/watchlist";
+import { calculateExecutivePriority, generateWatchlistConviction, generateRiskReason, generateActionBias, resolveSourceTrust } from "@/lib/briefing/phase2Engine";
 
 const priority = (item: NewsItem) => item.portfolioRelevance === "Direct" ? 0 : item.category === "Markets" ? 1 : item.region === "UK" ? 2 : item.region === "Türkiye" ? 3 : 4;
 const sourceTierScore = { official: 10, major: 9, specialist: 6, unknown: 3 } as const;
@@ -148,8 +149,22 @@ function itemPortfolioImpact(item: NewsItem, settings: UserSettings): { impactSc
   };
 }
 
-export function generateSummary(items: NewsItem[], settings: UserSettings, max = 5, excludedTitles: string[] = []): Array<{ whatHappened: string; whyItMatters: string; portfolioImpact: string; whatToWatchNext: string; relatedTickers?: string[]; sources: Array<{ name: string; url?: string }> }> {
-  const sorted = withSignalTier(items).sort((a, b) => itemPortfolioImpact(b, settings).impactScore - itemPortfolioImpact(a, settings).impactScore || (b.signalConfidence ?? 0) - (a.signalConfidence ?? 0) || (b.finalScore ?? 0) - (a.finalScore ?? 0));
+export function generateSummary(items: NewsItem[], settings: UserSettings, max = 5, excludedTitles: string[] = []): Array<{ whatHappened: string; whyItMatters: string; portfolioImpact: string; whatToWatchNext: string; relatedTickers?: string[]; sources: Array<{ name: string; url?: string }>; executivePriority?: { score: number; tier: string; label: string } }> {
+  // Phase 2: sort by executive priority tier FIRST, then portfolio impact, then source trust
+  const sortedWithPriority = withSignalTier(items).map((item) => ({
+    item,
+    execPriority: calculateExecutivePriority(item, settings),
+    impactData: itemPortfolioImpact(item, settings),
+    sourceTrust: resolveSourceTrust(item.source),
+  }));
+  const sorted = sortedWithPriority
+    .sort((a, b) =>
+      b.execPriority.score - a.execPriority.score ||
+      b.impactData.impactScore - a.impactData.impactScore ||
+      b.sourceTrust - a.sourceTrust ||
+      (b.item.signalConfidence ?? 0) - (a.item.signalConfidence ?? 0)
+    )
+    .map((e) => e.item);
   const selected: NewsItem[] = [];
   const qualifies = (item: NewsItem, exclusions: string[]) => {
     if (exclusions.some((title) => isSimilarHeadline(title, item.title))) return false;
@@ -209,13 +224,15 @@ export function generateSummary(items: NewsItem[], settings: UserSettings, max =
       : undefined;
     const consequence = directReasoning?.whyItMatters ?? specificConsequence(item)!;
     const watchNext = directReasoning?.watchNext ?? specificWatchNext(item)!;
+    const execPriority = calculateExecutivePriority(item, settings);
     return {
       whatHappened: item.title,
       whyItMatters: `${entity} → ${consequence}`,
       portfolioImpact: directReasoning?.portfolioImpact ?? `${entity}: ${consequence}`,
       whatToWatchNext: watchNext,
       relatedTickers: item.relatedTickers,
-      sources: [{ name: item.source, url: item.url || item.sourceUrl }]
+      sources: [{ name: item.source, url: item.url || item.sourceUrl }],
+      executivePriority: { score: execPriority.score, tier: execPriority.tier, label: execPriority.label },
     };
   });
 }
@@ -649,6 +666,8 @@ export function generateWatchlistSignals(items: NewsItem[], settings: UserSettin
     const mapped = intelligenceItem(item);
     if (!mapped || selected.some((existing) => isSimilarHeadline(existing.headline, mapped.signal))) continue;
     const reasoning = ticker ? companyReasoning(ticker, item.title, portfolioWeightFor(settings, ticker)) : undefined;
+    // Phase 2: compute conviction for this ticker
+    const conviction = generateWatchlistConviction(ticker, items, settings);
     selected.push({
       id: mapped.id,
       headline: mapped.signal,
@@ -658,6 +677,9 @@ export function generateWatchlistSignals(items: NewsItem[], settings: UserSettin
       impactScore: materiality.impactScore,
       tier: "WATCHLIST",
       sources: mapped.sources,
+      ticker,
+      convictionScore: conviction.score,
+      convictionLabel: conviction.label,
     });
     if (selected.length >= max) break;
   }
@@ -665,7 +687,7 @@ export function generateWatchlistSignals(items: NewsItem[], settings: UserSettin
 }
 
 
-export function generateVerdict(items: NewsItem[], _markets: MarketItem[], riskAppetite: "Positive" | "Healthy" | "Neutral" | "Elevated" | "Negative" | "Rising" = "Neutral", settings?: UserSettings): NorthstarVerdict {
+export function generateVerdict(items: NewsItem[], _markets: MarketItem[], riskAppetite: "Positive" | "Healthy" | "Neutral" | "Elevated" | "Negative" | "Rising" = "Neutral", settings?: UserSettings, alerts: import("@/types").PortfolioImpactAlert[] = []): NorthstarVerdict {
   const highRisk = items.filter((item) => item.classification === "Must Know" && (item.portfolioRelevance === "Direct" || item.category === "Markets")).length;
   const marketMood = riskAppetite === "Positive" || riskAppetite === "Healthy"
     ? "Risk-on"
@@ -675,8 +697,21 @@ export function generateVerdict(items: NewsItem[], _markets: MarketItem[], riskA
   const canModelRisk = Boolean(settings && normalizePortfolioHoldings(settings).some((holding) => holding.weight > 0) && cashWeight(settings) !== undefined);
   const portfolioRisk = canModelRisk ? (highRisk >= 3 ? "High" : highRisk >= 1 ? "Medium" : "Low") : undefined;
   const watch = items.find((item) => item.classification === "Must Know") ?? items[0];
-  const actionBias = portfolioRisk === "High" || marketMood === "Risk-off" ? "Reduce risk" : marketMood === "Risk-on" ? "Opportunity watch" : highRisk ? "Review" : "Observe";
-  return { marketMood, portfolioRisk, watchItem: watch ? `${watch.title}: ${whyItMatters(watch)}.` : "No material signal detected.", actionBias };
+  const legacyActionBias = portfolioRisk === "High" || marketMood === "Risk-off" ? "Reduce risk" : marketMood === "Risk-on" ? "Opportunity watch" : highRisk ? "Review" : "Observe";
+
+  // Phase 2: risk reason and portfolio-aware action bias
+  const riskReasonResult = settings ? generateRiskReason(portfolioRisk, settings) : undefined;
+  const actionBiasResult = settings ? generateActionBias({ marketMood, portfolioRisk }, alerts, settings) : undefined;
+
+  return {
+    marketMood,
+    portfolioRisk,
+    watchItem: watch ? `${watch.title}: ${whyItMatters(watch)}.` : "No material signal detected.",
+    actionBias: actionBiasResult?.state ?? legacyActionBias,
+    riskReason: riskReasonResult?.text,
+    actionBiasReason: actionBiasResult?.reason,
+    actionBiasAction: actionBiasResult?.action,
+  };
 }
 
 export function generatePortfolioRadar(settings: UserSettings, items: NewsItem[], alerts: import("@/types").PortfolioImpactAlert[]): PortfolioRadar | undefined {

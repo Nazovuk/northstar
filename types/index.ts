@@ -98,7 +98,13 @@ export interface NorthstarVerdict {
   marketMood: "Risk-on" | "Neutral" | "Risk-off";
   portfolioRisk?: "Low" | "Medium" | "High";
   watchItem: string;
-  actionBias: "Observe" | "Review" | "Reduce risk" | "Opportunity watch";
+  actionBias: "Observe" | "Review" | "Reduce risk" | "Opportunity watch" | "Risk-on" | "Neutral" | "Risk-off" | "Very Risk-off";
+  /** Phase 2: human-readable explanation of the portfolio risk level */
+  riskReason?: string;
+  /** Phase 2: human-readable reason for the action bias recommendation */
+  actionBiasReason?: string;
+  /** Phase 2: portfolio-specific action text referencing actual holdings */
+  actionBiasAction?: string;
 }
 
 export interface NoiseSummary {
@@ -208,6 +214,12 @@ export interface WatchlistSignal {
   impactScore: number;
   tier: "WATCHLIST";
   sources?: Array<{ name: string; url?: string }>;
+  /** Phase 2: ticker this signal primarily relates to */
+  ticker?: string;
+  /** Phase 2: conviction score 0–100 */
+  convictionScore?: number;
+  /** Phase 2: Bullish / Neutral / Bearish */
+  convictionLabel?: "Bullish" | "Neutral" | "Bearish";
 }
 
 export interface PortfolioDiagnosticItem {
@@ -234,6 +246,8 @@ export interface DailyBrief {
   events: EconomicEvent[];
   calendarDiagnostics?: EconomicCalendarDiagnostics;
   stats: { scanned: number; kept: number; ignored: number; mustKnow: number };
+  /** Phase 2: overall briefing quality score 0–100 */
+  briefingQuality?: number;
   generatedAt?: string;
   regionalNews?: Partial<Record<NewsItem["region"], NewsItem[]>>;
   verdict?: NorthstarVerdict;

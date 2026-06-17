@@ -10,6 +10,7 @@ import { fetchGoogleNews } from "@/lib/sources/googleNewsRss";
 import { fetchVerifiedEconomicCalendar } from "@/lib/sources/economicCalendar";
 import { sourceConnectors } from "@/lib/sources";
 import { normalizePortfolioHoldings, portfolioTickers } from "@/lib/briefing/portfolioWeights";
+import { calculateBriefingQuality } from "@/lib/briefing/phase2Engine";
 import type { BriefGenerationResult, DataMode, NewsItem, SourceStatus, UserSettings } from "@/types";
 
 export function resolveDataMode(mode?: string): DataMode {
@@ -164,8 +165,9 @@ export async function generateDailyBrief(options?: { mode?: DataMode; settings?:
         ignored: scored.filter((item) => item.classification === "Ignore").length,
         mustKnow: scored.filter((item) => item.classification === "Must Know").length,
       },
-      verdict: generateVerdict(kept, liveMarkets, mockBrief.intelligenceStates?.find((state) => state.id === "risk")?.value, settings),
+      verdict: generateVerdict(kept, liveMarkets, mockBrief.intelligenceStates?.find((state) => state.id === "risk")?.value, settings, resolvedAlerts),
       noiseSummary: { rawItemsScanned: rawCount, duplicatesCollapsed, lowValueIgnored, clickbaitIgnored, qualitySuppressed: qualitySuppressed + sourceQualityRejected, genericImpactIgnored, lowAuthorityIgnored: sourceAuthorityRejected, tickerMismatchIgnored, finalItemsShown: qualifiedRegional.length },
+      briefingQuality: calculateBriefingQuality(kept, resolvedAlerts, settings).score,
     },
   };
 }

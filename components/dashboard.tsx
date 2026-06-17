@@ -297,9 +297,18 @@ export function Dashboard() {
     {activeBrief.verdict && <section className="card bg-brand p-5 text-white">
       <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-[.7fr_.7fr_2fr_1fr]">
         <div><p className="eyebrow !text-white/50">Market mood</p><p className="mt-2 font-display text-2xl font-semibold text-accent">{activeBrief.verdict.marketMood}</p></div>
-        {activeBrief.verdict.portfolioRisk && <div><p className="eyebrow !text-white/50">Portfolio risk</p><p className="mt-2 font-display text-2xl font-semibold">{activeBrief.verdict.portfolioRisk}</p></div>}
+        {activeBrief.verdict.portfolioRisk && <div>
+          <p className="eyebrow !text-white/50">Portfolio risk</p>
+          <p className="mt-2 font-display text-2xl font-semibold">{activeBrief.verdict.portfolioRisk}</p>
+          {activeBrief.verdict.riskReason && <p className="mt-1.5 text-[10px] text-white/60 leading-relaxed">{activeBrief.verdict.riskReason}</p>}
+        </div>}
         <div><p className="eyebrow !text-white/50">Today's watch</p><p className="mt-2 text-sm font-semibold leading-relaxed">{activeBrief.verdict.watchItem}</p></div>
-        <div><p className="eyebrow !text-white/50">Action bias</p><p className="mt-2 text-sm font-bold text-accent">{activeBrief.verdict.actionBias}</p><p className="mt-1 text-[9px] text-white/45">Analytical view, not financial advice.</p></div>
+        <div>
+          <p className="eyebrow !text-white/50">Action bias</p>
+          <p className="mt-2 text-sm font-bold text-accent">{activeBrief.verdict.actionBiasAction ?? activeBrief.verdict.actionBias}</p>
+          {activeBrief.verdict.actionBiasReason && <p className="mt-1.5 text-[10px] text-white/60 leading-relaxed">{activeBrief.verdict.actionBiasReason}</p>}
+          <p className="mt-2 text-[9px] text-white/45">Analytical view, not financial advice.</p>
+        </div>
       </div>
     </section>}
 
@@ -338,6 +347,14 @@ export function Dashboard() {
         ) : (
           activeBrief.summary.slice(0, summaryCount).map((item, i) => (
             <div key={i} className="border-l-2 border-brand/20 pl-5 py-2">
+              {/* Phase 2: Executive Priority Badge */}
+              {(item as any).executivePriority && (
+                <span className={`inline-block mb-2 px-2 py-0.5 rounded text-[9px] font-bold uppercase tracking-widest ${
+                  (item as any).executivePriority.tier === 'Tier 1' ? 'bg-brand text-white' :
+                  (item as any).executivePriority.tier === 'Tier 2' ? 'bg-amber-100 text-amber-800' :
+                  'bg-stone-100 text-stone-500'
+                }`}>{(item as any).executivePriority.tier}</span>
+              )}
               <div className="grid md:grid-cols-2 xl:grid-cols-4 gap-6">
                 <div>
                   <p className="text-[10px] font-bold uppercase tracking-wider text-muted mb-1.5">What Happened</p>
@@ -379,7 +396,17 @@ export function Dashboard() {
             <article key={item.id} className="py-4 first:pt-0 last:pb-0">
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h3 className="text-sm font-bold leading-snug">{item.headline}</h3>
-                <span className="rounded-full bg-accent/50 px-2 py-1 text-[9px] font-bold uppercase tracking-wide text-brand">WATCHLIST · Impact {item.impactScore} · Conf {item.confidence}</span>
+                <div className="flex items-center gap-2">
+                  {/* Phase 2: Conviction badge */}
+                  {item.convictionLabel && (
+                    <span className={`rounded-full px-2 py-1 text-[9px] font-bold uppercase tracking-wide ${
+                      item.convictionLabel === 'Bullish' ? 'bg-emerald-100 text-emerald-800' :
+                      item.convictionLabel === 'Bearish' ? 'bg-rose-100 text-rose-800' :
+                      'bg-stone-100 text-stone-600'
+                    }`}>{item.convictionLabel} {item.convictionScore ?? ''}</span>
+                  )}
+                  <span className="rounded-full bg-accent/50 px-2 py-1 text-[9px] font-bold uppercase tracking-wide text-brand">WATCHLIST · Impact {item.impactScore} · Conf {item.confidence}</span>
+                </div>
               </div>
               <div className="mt-3 grid gap-3 md:grid-cols-2">
                 <div><p className="text-[10px] font-bold uppercase tracking-wide text-muted">Why It Matters</p><p className="mt-1 text-xs leading-relaxed text-stone-700">{item.whyItMatters}</p></div>
@@ -512,6 +539,16 @@ export function Dashboard() {
 
     <footer className="flex flex-col items-center justify-between gap-3 border-t border-line py-4 text-xs text-muted sm:flex-row">
       <span className="flex items-center gap-2"><ShieldCheck size={14} /> Ücretsiz ve resmi kaynaklar önceliklidir.</span>
+      {activeBrief.briefingQuality !== undefined && (
+        <span className={`flex items-center gap-1.5 font-semibold ${
+          activeBrief.briefingQuality >= 85 ? 'text-emerald-600' :
+          activeBrief.briefingQuality >= 70 ? 'text-amber-600' :
+          'text-rose-600'
+        }`}>
+          Briefing Quality: {activeBrief.briefingQuality}/100
+          <span className="text-[10px] font-normal text-muted">({activeBrief.briefingQuality >= 85 ? 'Strong' : activeBrief.briefingQuality >= 70 ? 'Acceptable' : 'Weak'})</span>
+        </span>
+      )}
     </footer>
   </div>;
 }

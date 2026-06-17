@@ -1,5 +1,6 @@
 import type { Classification, NewsItem, PortfolioRelevance, SourceTier } from "@/types";
 import { headlineQualityRejectionReason } from "@/lib/filtering/headlineQuality";
+import { resolveSourceTrust } from "@/lib/briefing/phase2Engine";
 
 const sourceReliability: Record<SourceTier, number> = { official: 10, major: 8, specialist: 5, unknown: 3 };
 const portfolioBoost: Record<PortfolioRelevance, number> = { Direct: 6, Sector: 3, Macro: 1, Noise: -5 };
@@ -44,7 +45,9 @@ function similarity(a: NewsItem, b: NewsItem): number {
 }
 
 function cleanHeadlineScore(item: NewsItem, sourceStates?: Record<string, { enabled: boolean; priority: "High" | "Medium" | "Low" }>): number {
-  return getSourceReliability(item, sourceStates) * 3 - item.noiseScore * 2 - Math.abs(item.title.length - 75) / 20 - (isClickbait(item) ? 10 : 0);
+  // Phase 2: use resolveSourceTrust as primary quality signal for dedup winner selection
+  const trustScore = resolveSourceTrust(item.source);
+  return getSourceReliability(item, sourceStates) * 3 + (trustScore / 10) - item.noiseScore * 2 - Math.abs(item.title.length - 75) / 20 - (isClickbait(item) ? 10 : 0);
 }
 
 export function deduplicateNews(items: NewsItem[], sourceStates?: Record<string, { enabled: boolean; priority: "High" | "Medium" | "Low" }>): NewsItem[] {
