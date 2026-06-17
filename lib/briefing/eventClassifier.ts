@@ -38,9 +38,9 @@ export interface EventClassification {
 // Pattern sets — ordered from most-specific to least-specific
 // ──────────────────────────────────────────────
 
-const ANALYST_UPGRADE = /\b(upgrades?|upgraded|raises? to|boosted? to|initiates? with (buy|outperform|overweight|strong buy)|reiterate[ds]? (buy|outperform)|price target (raised|increased|hiked)|resets? (price )?target.*higher|target (raised|increased|lifted)|upgraded to (buy|overweight|outperform))\b/i;
+const ANALYST_UPGRADE = /\b(upgrade[sd]?|upgrades?\s+to|boosted?\s+to|initiates?\s+with\s+(buy|outperform|overweight|strong\s+buy)|reiterate[ds]?\s+(buy|outperform)|price\s+target\s+(raised?|increased?|hiked?|lifted?|bumped?)|resets?\s+(price\s+)?target\s+(?:higher|above|up)|target\s+(raised?|increased?|lifted?|hiked?|bumped?)|upgraded?\s+to\s+(buy|overweight|outperform)|raises?\s+(?:price\s+)?target|(?:price\s+)?target\s+raise|initiates?.*buy\s+rating)\b/i;
 
-const ANALYST_DOWNGRADE = /\b(downgrades?|downgraded|cuts? to|reduced? to|lowered? to|initiates? with (sell|underperform|underweight)|reiterates? (sell|underperform|underweight)|price target (cut|reduced|lowered|slashed)|resets? (price )?target.*lower|target (cut|reduced|lowered)|downgraded to (sell|underweight|underperform))\b/i;
+const ANALYST_DOWNGRADE = /\b(downgrade[sd]?|downgrades?\s+to|cuts?\s+to|reduced?\s+to|lowered?\s+to|initiates?\s+with\s+(sell|underperform|underweight)|reiterate[ds]?\s+(sell|underperform|underweight)|price\s+target\s+(cut|reduced?|lowered?|slashed?)|resets?\s+(price\s+)?target\s+(?:lower|below|down)|target\s+(cut|reduced?|lowered?|slashed?)|downgraded?\s+to\s+(sell|underweight|underperform)|(?:price\s+)?target\s+(?:cut|trim)|resets?\s+(?:amd|nvda|tsla|dell|unh|tem|onds|rr|nbis|\w+)\s+(?:stock\s+)?(?:price\s+)?target|lowers?\s+(?:price\s+)?target|cuts?\s+(?:price\s+)?target|initiates?.*sell\s+rating|\bresets?\b.*\bprice\s+target\b|\bprice\s+target\b.*\bresets?\b)\b/i;
 
 const EARNINGS_BEAT = /\b(earnings beat|beats? estimate|beats? expectation|tops? estimate|tops? expectation|surpass(es)? estimate|quarterly beat|q[1-4] beat|record (revenue|earnings|profit))\b/i;
 
@@ -50,13 +50,13 @@ const EARNINGS_GENERAL = /\b(quarterly result|q[1-4] result|fiscal q[1-4]|earnin
 
 const GUIDANCE_RAISE = /\b(raises? guidance|raised guidance|increases? guidance|boosts? guidance|upgrades? guidance|raises? (full.year|annual|quarterly) (revenue|earnings|profit|outlook)|above consensus|above (street|analyst) estimate|guidance beat)\b/i;
 
-const GUIDANCE_CUT = /\b(cuts? guidance|cut guidance|reduces? guidance|lowers? guidance|warns? on (revenue|earnings|profit)|warns? on guidance|below consensus|profit warning|revenue warning|guidance cut|guidance miss)\b/i;
+const GUIDANCE_CUT = /\b(cuts?\s+guidance|cut\s+guidance|reduces?\s+guidance|lowers?\s+guidance|warns?\s+on\s+(revenue|earnings|profit)|warns?\s+on\s+guidance|below\s+consensus|profit\s+warning|revenue\s+warning|guidance\s+cut|guidance\s+miss|guidance\s+cut\s+raises|misses?\s+guidance|guidance\s+reduces|lowers?\s+(full[\s-]year|annual|quarterly)\s+(revenue|earnings|profit|outlook))\b/i;
 
 const INSIDER_BUY = /\b(insider (buy|bought|purchase|acquired)|director (buy|bought|purchase)|executive (buy|bought|purchase)|ceo (buy|bought|purchase)|cfo (buy|bought|purchase)|management (buy|bought|purchase)|form 4.*(buy|purchase)|purchases? shares|acquires? shares)\b/i;
 
 const INSIDER_SALE = /\b(insider (sell|sold|sale)|director (sell|sold|sale)|executive (sell|sold|sale)|ceo (sell|sold|sale)|cfo (sell|sold|sale)|management (sell|sold|sale)|form 4.*(sell|sold)|sells? shares|disposes? shares)\b/i;
 
-const CLINICAL_RESULT = /\b(clinical (trial|result|validation|study|data|outcome)|fda (approval|clearance|decision|action|approv|reject)|phase [123] (result|data|trial)|pivotal (study|trial|result)|efficacy data|safety data|clinical validation|medical trial|health data|diagnostic (result|validation))\b/i;
+const CLINICAL_RESULT = /\b(clinical\s+(trial|result|validation|study|data|outcome)|multi[\s-]?cent(?:er|re)\s+(?:study|trial|validation|analysis)|fda\s+(approval|clearance|decision|action|approv|reject)|phase\s+[123]\s+(result|data|trial)|pivotal\s+(study|trial|result)|efficacy\s+data|safety\s+data|clinical\s+validation|medical\s+trial|health\s+(?:data|trial)|diagnostic\s+(result|validation)|ai[\s-]enabled\s+(?:ecg|ecg|mri|ct|diagnostic)|validation\s+of\s+ai|validates?\s+(?:clinical|ai|model)|multi[\s-]?center\s+validation)\b/i;
 
 const PRODUCT_LAUNCH = /\b(launch(es|ed)?|unveil(s|ed)?|introduce[sd]?|new product|new service|new platform|new chip|new model|new line|releases?|new generation|next gen|debut[s]?|introduces? new)\b/i;
 
