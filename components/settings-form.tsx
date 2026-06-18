@@ -1,10 +1,9 @@
 "use client";
 
 import { useEffect, useState, useMemo } from "react";
-import { Check, Plus, X, Search, Copy, Download, Upload, Trash2 } from "lucide-react";
+import { Check, Plus, X, Search } from "lucide-react";
 import { defaultSettings } from "@/lib/mock-data/data";
 import type { PortfolioHolding, UserSettings } from "@/types";
-import { generateSettingsHash } from "@/lib/hash";
 
 const taxonomyOptions = {
   regions: ["North America", "Europe", "Asia Pacific", "Middle East", "Latin America"],
@@ -25,8 +24,6 @@ export function SettingsForm() {
   const [corruptedWarning, setCorruptedWarning] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [isDebug, setIsDebug] = useState(false);
-  const [lastSaved, setLastSaved] = useState<string>("Never");
-  const settingsHash = useMemo(() => generateSettingsHash(settings), [settings]);
 
   const defaultTemplates: Record<string, string> = {
     AMD: "AI infrastructure expansion, MI350 adoption, hyperscaler GPU demand, inference growth",
@@ -80,9 +77,6 @@ export function SettingsForm() {
     if (storedDiagnostics) {
       try { setDiagnostics(JSON.parse(storedDiagnostics)); } catch {}
     }
-    
-    const ls = localStorage.getItem("northstar-last-saved");
-    if (ls) setLastSaved(ls);
     
     if (typeof window !== "undefined") {
       const urlParams = new URLSearchParams(window.location.search);
@@ -158,57 +152,10 @@ export function SettingsForm() {
 
     setSettings(nextSettings);
     localStorage.setItem("northstar-settings", JSON.stringify(nextSettings));
-    
-    const now = new Date().toLocaleString("tr-TR");
-    setLastSaved(now);
-    localStorage.setItem("northstar-last-saved", now);
-
     window.dispatchEvent(new CustomEvent("northstar-settings-updated", { detail: nextSettings }));
 
     setSaved(true);
     setTimeout(() => setSaved(false), 2000);
-  };
-
-  const resetSettings = () => {
-    if (!confirm("Are you sure you want to reset all portfolio settings? This will clear everything and reload the page.")) return;
-    localStorage.removeItem("northstar-settings");
-    localStorage.removeItem("northstar-last-saved");
-    window.location.reload();
-  };
-
-  const exportSettings = () => {
-    navigator.clipboard.writeText(JSON.stringify(settings, null, 2));
-    alert("Settings JSON copied to clipboard.");
-  };
-
-  const importSettings = async () => {
-    try {
-      const text = await navigator.clipboard.readText();
-      const parsed = JSON.parse(text);
-      if (!parsed || typeof parsed !== 'object') throw new Error("Invalid JSON structure");
-      
-      if (parsed.portfolioHoldings && Array.isArray(parsed.portfolioHoldings)) {
-        for (const h of parsed.portfolioHoldings) {
-          if (!h.ticker || typeof h.ticker !== "string") throw new Error(`Ticker is required and must be a string (found: ${h.ticker})`);
-          if (typeof h.weight !== "number") throw new Error(`Weight must be numeric for ${h.ticker}`);
-          if (h.targetWeight !== undefined && h.targetWeight !== null && typeof h.targetWeight !== "number") throw new Error(`Target weight must be numeric for ${h.ticker}`);
-          if (h.maxWeight !== undefined && h.maxWeight !== null && typeof h.maxWeight !== "number") throw new Error(`Max weight must be numeric for ${h.ticker}`);
-          if (h.thesis !== undefined && h.thesis !== null && typeof h.thesis !== "string") throw new Error(`Thesis must be a string for ${h.ticker}`);
-        }
-      }
-
-      setSettings(parsed);
-      localStorage.setItem("northstar-settings", JSON.stringify(parsed));
-      
-      const now = new Date().toLocaleString("tr-TR");
-      setLastSaved(now);
-      localStorage.setItem("northstar-last-saved", now);
-
-      window.dispatchEvent(new CustomEvent("northstar-settings-updated", { detail: parsed }));
-      alert("Settings imported and active immediately.");
-    } catch (e: any) {
-      alert("Import failed: " + e.message);
-    }
   };
   const holdings = settings.portfolioHoldings ?? [];
   const updateHolding = (index: number, patch: Partial<PortfolioHolding>) => {
@@ -231,27 +178,6 @@ export function SettingsForm() {
       )}
       <div className="grid gap-6 lg:grid-cols-[1fr_320px]">
         <div className="space-y-6">
-          <section className="card p-6 border-brand/20 bg-brand/5 shadow-sm">
-            <div className="flex justify-between items-center mb-4">
-              <div>
-                <p className="eyebrow text-brand">System Integrity</p>
-                <h2 className="mt-1 font-display text-lg font-semibold">Portfolio State Panel</h2>
-              </div>
-              <div className="text-right">
-                <p className="text-xs font-mono font-bold text-brand bg-white px-2 py-1 rounded border border-brand/10">Hash: {settingsHash}</p>
-                <p className="text-[10px] text-muted mt-1">Last Saved: {lastSaved}</p>
-              </div>
-            </div>
-            <div className="bg-white rounded-lg border border-line p-3 text-xs overflow-auto max-h-40 font-mono text-muted mb-4">
-              {JSON.stringify(holdings.map(h => ({ ticker: h.ticker, weight: h.weight, targetWeight: h.targetWeight, maxWeight: h.maxWeight, thesis: h.thesis })), null, 2)}
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <button onClick={exportSettings} className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded bg-white border border-line hover:border-brand text-ink"><Download size={14} /> Export JSON</button>
-              <button onClick={importSettings} className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded bg-white border border-line hover:border-brand text-ink"><Upload size={14} /> Import JSON</button>
-              <button onClick={resetSettings} className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-bold rounded bg-rose-50 border border-rose-100 text-rose-600 hover:bg-rose-100 ml-auto"><Trash2 size={14} /> Reset State</button>
-            </div>
-          </section>
-
           <section className="card p-6">
             <p className="eyebrow">Portfolio</p>
             <h2 className="mt-1 font-display text-2xl font-semibold">Holdings & Weights</h2>
