@@ -257,6 +257,8 @@ export interface DailyBrief {
   portfolioDiagnostics?: PortfolioDiagnosticItem[];
   portfolioRadar?: PortfolioRadar;
   portfolioDecisions?: PortfolioDecision[];
+  portfolioHealth?: PortfolioHealth;
+  portfolioGuidance?: PortfolioGuidance;
   news: NewsItem[];
   events: EconomicEvent[];
   calendarDiagnostics?: EconomicCalendarDiagnostics;
@@ -280,7 +282,7 @@ export interface DailyBrief {
   structuredIntelligence?: StructuredIntelligenceSection[];
 }
 
-export type Decision = "IGNORE" | "MONITOR" | "OPPORTUNITY" | "THESIS_RISK";
+export type Decision = "DO_NOTHING" | "MONITOR" | "ADD_ON_WEAKNESS" | "REVIEW_THESIS" | "CONSIDER_TRIMMING" | "HIGH_PRIORITY_REVIEW";
 
 export interface PortfolioDecision {
   id: string;
@@ -291,9 +293,26 @@ export interface PortfolioDecision {
   confidence: number;
   reason: string;
   action: string;
-  sourceHeadline: string;
-  catalystType: CatalystType;
+  sourceHeadline?: string;
+  catalystType?: CatalystType | string;
   affectedThesis?: string;
+  triggers: string[];
+  scanStatus?: string;
+  filteredMentions?: number;
+}
+
+export interface PortfolioHealth {
+  score: number;
+  status: "Excellent" | "Good" | "Neutral" | "Weak" | "At Risk";
+  concentrationWarnings: string[];
+  explanation: string;
+}
+
+export interface PortfolioGuidance {
+  primaryAction: string;
+  secondaryOpportunity: string;
+  primaryRisk: string;
+  reviewRequired: string;
 }
 
 export interface PortfolioRadar {

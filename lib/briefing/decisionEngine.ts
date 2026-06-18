@@ -110,14 +110,24 @@ function getCompanyTriggers(ticker: string): string[] {
   }
 }
 
-function generateReasonAndAction(decision: Decision, alert: PortfolioImpactAlert | null, thesis: string, ticker: string): { reason: string, action: string, triggers: string[] } {
+function generateReasonAndAction(decision: Decision, alert: PortfolioImpactAlert | null, thesis: string, ticker: string, rawMentions: number, keptMentions: number): { reason: string, action: string, triggers: string[], scanStatus: string, filteredMentions: number } {
   const triggers = thesis ? thesis.split(",").map(t => t.trim()).filter(Boolean) : getCompanyTriggers(ticker);
   
+  const filteredMentions = Math.max(0, rawMentions - keptMentions);
+  let scanStatus = "Checked portfolio news, regional intelligence, and macro feed.";
+  if (rawMentions === 0) {
+    scanStatus = "No relevant verified catalyst surfaced in today’s scan.";
+  } else if (filteredMentions > 0 && decision === "DO_NOTHING") {
+    scanStatus = "Low-quality / non-material mentions were filtered out.";
+  }
+
   if (decision === "DO_NOTHING") {
     return {
-      reason: alert ? "Low-impact noise or no material catalyst detected today." : "No material catalyst detected today. Investment thesis remains unchanged based on available signals.",
-      action: "Maintain current position.",
-      triggers
+      reason: "No decision-changing catalyst found in today’s verified scan. Existing thesis remains intact.",
+      action: "Maintain current position. No action required today.",
+      triggers,
+      scanStatus,
+      filteredMentions
     };
   }
 
@@ -125,7 +135,9 @@ function generateReasonAndAction(decision: Decision, alert: PortfolioImpactAlert
     return {
       reason: alert?.whyItMatters || "Relevant catalyst exists but thesis remains intact.",
       action: "Monitor next catalyst before acting.",
-      triggers
+      triggers,
+      scanStatus,
+      filteredMentions
     };
   }
 
@@ -133,7 +145,9 @@ function generateReasonAndAction(decision: Decision, alert: PortfolioImpactAlert
     return {
       reason: "Positive catalyst strengthens thesis and position is below target weight.",
       action: "Consider adding during pullbacks.",
-      triggers
+      triggers,
+      scanStatus,
+      filteredMentions
     };
   }
 
@@ -141,7 +155,9 @@ function generateReasonAndAction(decision: Decision, alert: PortfolioImpactAlert
     return {
       reason: alert?.whyItMatters || "Catalyst challenges thesis assumptions.",
       action: "Review thesis assumptions.",
-      triggers
+      triggers,
+      scanStatus,
+      filteredMentions
     };
   }
 
@@ -149,29 +165,36 @@ function generateReasonAndAction(decision: Decision, alert: PortfolioImpactAlert
     return {
       reason: "Position size exceeds maximum target weight or concentration risk is high.",
       action: "Review position sizing.",
-      triggers
+      triggers,
+      scanStatus,
+      filteredMentions
     };
   }
 
   if (decision === "HIGH_PRIORITY_REVIEW") {
     return {
       reason: alert?.whyItMatters || "Severe negative catalyst impacts core thesis on a high conviction position.",
-      action: "Immediate review required.",
-      triggers
+      action: "Immediate thesis review required.",
+      triggers,
+      scanStatus,
+      filteredMentions
     };
   }
 
   return {
     reason: "Unknown.",
     action: "Review manually.",
-    triggers: []
+    triggers: [],
+    scanStatus,
+    filteredMentions
   };
 }
 
 export function generatePortfolioDecisionEngine(
   settings: UserSettings, 
   alerts: PortfolioImpactAlert[], 
-  news: NewsItem[]
+  news: NewsItem[],
+  rawNews: NewsItem[] = []
 ): PortfolioDecision[] {
   if (!settings.portfolioHoldings || settings.portfolioHoldings.length === 0) return [];
 
@@ -199,7 +222,10 @@ export function generatePortfolioDecisionEngine(
 
     const decisionType = determineDecision(decisionScore, topAlert, thesisScore, holding);
 
-    const { reason, action, triggers } = generateReasonAndAction(decisionType, topAlert, holding.thesis || "", holding.ticker);
+    const rawMentionsCount = rawNews.filter(n => n.relatedTickers?.includes(holding.ticker) || n.title.includes(holding.ticker) || n.candidateTicker === holding.ticker).length;
+    const keptMentionsCount = news.filter(n => n.relatedTickers?.includes(holding.ticker)).length;
+
+    const { reason, action, triggers, scanStatus, filteredMentions } = generateReasonAndAction(decisionType, topAlert, holding.thesis || "", holding.ticker, rawMentionsCount, keptMentionsCount);
 
     let humanReadableCatalyst = topAlert?.executivePriority?.label?.split(" — ")[1];
     
@@ -215,7 +241,9 @@ export function generatePortfolioDecisionEngine(
       sourceHeadline: topAlert?.whatHappened,
       catalystType: humanReadableCatalyst,
       affectedThesis: holding.thesis,
-      triggers
+      triggers,
+      scanStatus,
+      filteredMentions
     });
   }
 

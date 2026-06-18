@@ -1,6 +1,6 @@
 import { applyPortfolioRelevance } from "@/lib/filtering/portfolio";
 import { deduplicateNews, filterAndScore, isClickbait } from "@/lib/filtering/score";
-import { generatePortfolioDecisionEngine } from "@/lib/briefing/decisionEngine";
+import { generatePortfolioDecisionEngine, generatePortfolioHealth, generateActionBiasV2 } from "@/lib/briefing/decisionEngine";
 import { qualifyRegionalItems, qualifyTurkeyItems, suppressionReason } from "@/lib/filtering/intelligenceQuality";
 import { generatePortfolioSignals, generatePortfolioImpactAlertsWithDiagnostics, generateSummary, generateVerdict, generateStructuredIntelligence, generateWatchlistSignals, generatePortfolioRadar } from "@/lib/briefing/intelligence";
 import { isGenericImpactText } from "@/lib/briefing/portfolioImpactValidation";
@@ -153,6 +153,10 @@ export async function generateDailyBrief(options?: { mode?: DataMode; settings?:
         .sort((a, b) => (b.finalScore ?? 0) - (a.finalScore ?? 0))
         .slice(0, settings.maxNewsPerSection);
 
+  const portfolioDecisions = generatePortfolioDecisionEngine(settings, resolvedAlerts, kept, rawItems);
+  const portfolioHealth = generatePortfolioHealth(portfolioDecisions, settings);
+  const portfolioGuidance = generateActionBiasV2(portfolioDecisions);
+
   return {
     mode,
     rawCount,
@@ -165,7 +169,9 @@ export async function generateDailyBrief(options?: { mode?: DataMode; settings?:
       watchlistSignals,
       portfolioDiagnostics: portfolioImpactResult.diagnostics,
       portfolioRadar: generatePortfolioRadar(settings, kept, resolvedAlerts),
-      portfolioDecisions: generatePortfolioDecisionEngine(settings, resolvedAlerts, kept),
+      portfolioDecisions,
+      portfolioHealth,
+      portfolioGuidance,
       structuredIntelligence,
       news: scored,
       portfolioSignals,
