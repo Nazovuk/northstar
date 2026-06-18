@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Clock3, RefreshCw, ShieldCheck, Sparkles } from "lucide-react";
 import { brief, defaultSettings } from "@/lib/mock-data/data";
+import { generateSettingsHash } from "@/lib/hash";
 import { filterAndScore } from "@/lib/filtering/score";
 import type { BriefGenerationResult, DailyBrief, NewsItem, UserSettings, IntelligenceState } from "@/types";
 import { Change, ImpactBadge, SentimentBadge, ConfidenceBadge, CatalystBadge, SignalStrengthBadge, SectionHeader } from "@/components/ui";
@@ -109,11 +110,31 @@ export function Dashboard() {
   const [sourceWarning, setSourceWarning] = useState<string>();
   const [portfolioFilter, setPortfolioFilter] = useState<"All" | "Signals Only" | "No Signals" | "High Impact">("All");
   const [corruptedWarning, setCorruptedWarning] = useState(false);
+  const settingsHash = useMemo(() => generateSettingsHash(settings), [settings]);
 
-  async function loadBrief(nextSettings: UserSettings, showLoading = true) {
+  async function loadBrief(nextSettings?: UserSettings, showLoading = true) {
     if (showLoading) setRefreshing(true);
     try {
-      const response = await fetch("/api/brief/generate", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ settings: nextSettings }) });
+      let activeSettings = nextSettings;
+      if (!activeSettings) {
+        const stored = localStorage.getItem("northstar-settings");
+        if (stored) {
+          try {
+            activeSettings = JSON.parse(stored);
+            setSettings(activeSettings!);
+          } catch {}
+        }
+      }
+      activeSettings = activeSettings || settings;
+
+      let url = "/api/brief/generate";
+      if (typeof window !== "undefined") {
+        if (new URLSearchParams(window.location.search).get("debug") === "1" || localStorage.getItem("debugMode") === "true") {
+          url = "/api/brief/generate?debug=1";
+        }
+      }
+
+      const response = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ settings: activeSettings }) });
       if (!response.ok) throw new Error("Brief generation failed");
       const result = await response.json() as BriefGenerationResult;
       setActiveBrief(result.brief);
@@ -241,8 +262,11 @@ export function Dashboard() {
           <span className="text-xs text-muted font-semibold">{briefDate}</span>
         </div>
         <div className="flex items-center justify-between sm:justify-end gap-4 w-full sm:w-auto">
-          <span className="text-xs text-muted font-medium">Last updated: <strong className="text-ink">{updated}</strong></span>
-          <button onClick={() => void loadBrief(settings)} disabled={refreshing} className="btn border-brand bg-brand text-white hover:text-accent py-1.5 px-4 text-xs font-bold rounded-full shrink-0">
+          <span className="text-xs text-muted font-medium flex items-center gap-2">
+            Last updated: <strong className="text-ink">{updated}</strong>
+            <span className="bg-brand/10 text-brand px-1.5 py-0.5 rounded text-[10px] font-mono border border-brand/20" title="Active Portfolio Settings Hash">#{settingsHash}</span>
+          </span>
+          <button onClick={() => void loadBrief()} disabled={refreshing} className="btn border-brand bg-brand text-white hover:text-accent py-1.5 px-4 text-xs font-bold rounded-full shrink-0">
             <RefreshCw size={14} className={refreshing ? "animate-spin" : ""} />
             {refreshing ? "Fetching live market data..." : "Refresh"}
           </button>
