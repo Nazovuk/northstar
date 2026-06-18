@@ -42,7 +42,7 @@ export function PortfolioImpactAlerts({ alerts }: { alerts?: PortfolioImpactAler
                   alert.executivePriority.tier === "Tier 2" ? "bg-amber-100 text-amber-800" :
                   "bg-slate-100 text-slate-600"
                 }`}>
-                  {alert.executivePriority.tier} — {alert.executivePriority.label}
+                  {alert.executivePriority.label}
                 </span>
               )}
             </div>
