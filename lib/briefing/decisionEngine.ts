@@ -295,9 +295,11 @@ export function generatePortfolioDecisionEngine(
   return decisions;
 }
 
+import { generateSettingsHash } from "../hash";
+
 export function generatePortfolioHealth(decisions: PortfolioDecision[], settings: UserSettings): PortfolioHealth {
-  let score = 100;
   let warnings: string[] = [];
+  let capsApplied: string[] = [];
 
   const weights = settings.portfolioHoldings?.filter(h => h.assetClass !== "cash" && h.ticker !== "CASH").map(h => h.weight).sort((a,b)=>b-a) || [];
   
@@ -317,26 +319,51 @@ export function generatePortfolioHealth(decisions: PortfolioDecision[], settings
     warnings.push(`Top 3 positions >60% concentration watch (${top3.toFixed(1)}%)`);
   }
 
+  let decisionPenalty = 0;
   let hasHighPriority = false;
   let hasReviewThesis = false;
   for (const d of decisions) {
     if (d.decision === "HIGH_PRIORITY_REVIEW") {
-      score -= 20;
+      decisionPenalty += 20;
       hasHighPriority = true;
     }
     if (d.decision === "REVIEW_THESIS") {
-      score -= 10;
+      decisionPenalty += 10;
       hasReviewThesis = true;
     }
-    if (d.decision === "CONSIDER_TRIMMING") score -= 5;
+    if (d.decision === "CONSIDER_TRIMMING") decisionPenalty += 5;
   }
 
+  const decisionScore = Math.max(0, 100 - decisionPenalty);
+  const catalystScore = 100;
+  const macroScore = 100;
+
+  let score = decisionScore;
+  const rawScore = score;
+  let concentrationCap = 100;
+
   if (top3 > 75) {
-    score = Math.min(score, 59);
-  } else if (top3 > 65 || top1 > 25) {
-    score = Math.min(score, 74);
+    concentrationCap = 69;
+    capsApplied.push("Top 3 > 75% (Cap: 69)");
+  } else if (top1 > 25) {
+    concentrationCap = 79;
+    capsApplied.push("Single > 25% (Cap: 79)");
   } else if (top3 > 60) {
-    score = Math.min(score, 84);
+    concentrationCap = 84;
+    capsApplied.push("Top 3 > 60% (Cap: 84)");
+  } else if (warnings.length > 0) {
+    concentrationCap = 89;
+    capsApplied.push("Concentration Warning Exists (Cap: 89)");
+  }
+
+  const concentrationScore = concentrationCap;
+  if (score > concentrationCap) {
+    score = concentrationCap;
+  }
+
+  if (warnings.length > 0 && score === 100) {
+    score = 89;
+    if (capsApplied.length === 0) capsApplied.push("Fallback Warning Cap (Cap: 89)");
   }
 
   score = Math.max(0, Math.min(100, Math.round(score)));
@@ -359,7 +386,19 @@ export function generatePortfolioHealth(decisions: PortfolioDecision[], settings
     score,
     status,
     concentrationWarnings: warnings,
-    explanation
+    explanation,
+    portfolioHealthDebug: {
+      rawScore,
+      concentrationScore,
+      catalystScore,
+      decisionScore,
+      macroScore,
+      capsApplied,
+      finalScore: score,
+      settingsHash: generateSettingsHash(settings),
+      top1,
+      top3
+    }
   };
 }
 

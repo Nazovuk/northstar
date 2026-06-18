@@ -306,6 +306,18 @@ export interface PortfolioHealth {
   status: "Excellent" | "Good" | "Neutral" | "Weak" | "At Risk";
   concentrationWarnings: string[];
   explanation: string;
+  portfolioHealthDebug?: {
+    rawScore: number;
+    concentrationScore: number;
+    catalystScore: number;
+    decisionScore: number;
+    macroScore: number;
+    capsApplied: string[];
+    finalScore: number;
+    settingsHash?: string;
+    top1?: number;
+    top3?: number;
+  };
 }
 
 export interface PortfolioGuidance {
