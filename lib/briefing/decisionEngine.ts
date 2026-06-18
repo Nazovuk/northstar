@@ -63,11 +63,12 @@ function determineDecision(score: number, alert: PortfolioImpactAlert | null, th
   const isNegative = ["guidance_cut", "earnings_miss", "regulatory_risk", "lawsuit", "analyst_downgrade"].includes(eventType);
 
   if (isPositive) {
-    if (thesisScore >= 70 && (!holding.targetWeight || holding.weight < holding.targetWeight)) {
-      return "ADD_ON_WEAKNESS";
-    }
     if (holding.weight && holding.maxWeight && holding.weight > holding.maxWeight) {
       return "CONSIDER_TRIMMING"; 
+    }
+    // Must be ADD_ON_WEAKNESS unless targetWeight is missing or currentWeight >= targetWeight
+    if (thesisScore >= 70 && holding.targetWeight !== undefined && holding.targetWeight !== null && holding.weight < holding.targetWeight) {
+      return "ADD_ON_WEAKNESS";
     }
     return "MONITOR";
   }

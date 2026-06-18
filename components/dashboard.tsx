@@ -9,6 +9,7 @@ import { Change, ImpactBadge, SentimentBadge, ConfidenceBadge, CatalystBadge, Si
 import { PortfolioDecisionEngine } from "./portfolio-decision-engine";
 import { PortfolioImpactAlerts } from "@/components/portfolio-impact";
 import { StructuredIntelligenceBrief } from "./structured-intelligence";
+import { PortfolioHealthSection } from "./portfolio-health";
 import { qualifyRegionalItems, qualifyTurkeyItems } from "@/lib/filtering/intelligenceQuality";
 import { portfolioTickers } from "@/lib/briefing/portfolioWeights";
 
@@ -294,22 +295,33 @@ export function Dashboard() {
 
     {sourceWarning && <div className="rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-xs font-semibold text-amber-800">{sourceWarning}</div>}
 
-    {/* 2. Northstar Verdict */}
+    {/* 2. Northstar Verdict & Action Bias V2 */}
     {activeBrief.verdict && <section className="card bg-brand p-5 text-white">
-      <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-[.7fr_.7fr_2fr_1fr]">
-        <div><p className="eyebrow !text-white/50">Market mood</p><p className="mt-2 font-display text-2xl font-semibold text-accent">{activeBrief.verdict.marketMood}</p></div>
-        {activeBrief.verdict.portfolioRisk && <div>
-          <p className="eyebrow !text-white/50">Portfolio risk</p>
-          <p className="mt-2 font-display text-2xl font-semibold">{activeBrief.verdict.portfolioRisk}</p>
-          {activeBrief.verdict.riskReason && <p className="mt-1.5 text-[10px] text-white/60 leading-relaxed">{activeBrief.verdict.riskReason}</p>}
-        </div>}
-        <div><p className="eyebrow !text-white/50">Today's watch</p><p className="mt-2 text-sm font-semibold leading-relaxed">{activeBrief.verdict.watchItem}</p></div>
+      <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-[.8fr_1fr_1fr_1.2fr]">
         <div>
-          <p className="eyebrow !text-white/50">Action bias</p>
-          <p className="mt-2 text-sm font-bold text-accent">{activeBrief.verdict.actionBiasAction ?? activeBrief.verdict.actionBias}</p>
-          {activeBrief.verdict.actionBiasReason && <p className="mt-1.5 text-[10px] text-white/60 leading-relaxed">{activeBrief.verdict.actionBiasReason}</p>}
-          <p className="mt-2 text-[9px] text-white/45">Analytical view, not financial advice.</p>
+          <p className="eyebrow !text-white/50">Market mood</p>
+          <p className="mt-2 font-display text-2xl font-semibold text-accent">{activeBrief.verdict.marketMood}</p>
         </div>
+        {activeBrief.portfolioGuidance && (
+          <>
+            <div>
+              <p className="eyebrow !text-emerald-400/80">Primary Action</p>
+              <p className="mt-2 text-sm font-bold leading-relaxed text-emerald-300">{activeBrief.portfolioGuidance.primaryAction}</p>
+              {activeBrief.portfolioGuidance.secondaryOpportunity !== "-" && (
+                <p className="mt-1.5 text-[10px] text-white/60 leading-relaxed"><strong className="text-white/80">Opportunity:</strong> {activeBrief.portfolioGuidance.secondaryOpportunity}</p>
+              )}
+            </div>
+            <div>
+              <p className="eyebrow !text-rose-400/80">Primary Risk</p>
+              <p className="mt-2 text-sm font-bold leading-relaxed text-rose-300">{activeBrief.portfolioGuidance.primaryRisk}</p>
+            </div>
+            <div>
+              <p className="eyebrow !text-white/50">Required Review</p>
+              <p className="mt-2 text-sm font-bold text-accent">{activeBrief.portfolioGuidance.reviewRequired}</p>
+              <p className="mt-2 text-[9px] text-white/45">Analytical view, not financial advice.</p>
+            </div>
+          </>
+        )}
       </div>
     </section>}
 
@@ -334,6 +346,7 @@ export function Dashboard() {
       </div>
     </section>}
 
+    <PortfolioHealthSection health={activeBrief.portfolioHealth} />
     <PortfolioDecisionEngine decisions={activeBrief.portfolioDecisions} />
 
     {/* 4. Portfolio Impact Alerts */}

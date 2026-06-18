@@ -159,12 +159,33 @@ export function generateSummary(items: NewsItem[], settings: UserSettings, max =
     sourceTrust: resolveSourceTrust(item.source),
   }));
   const sorted = sortedWithPriority
-    .sort((a, b) =>
-      b.execPriority.score - a.execPriority.score ||
-      b.impactData.impactScore - a.impactData.impactScore ||
-      b.sourceTrust - a.sourceTrust ||
-      (b.item.signalConfidence ?? 0) - (a.item.signalConfidence ?? 0)
-    )
+    .sort((a, b) => {
+      // 1. Portfolio holdings
+      const aPort = a.item.portfolioRelevance === "Direct" && a.impactData.impactScore > 0 ? 5 : 0;
+      const bPort = b.item.portfolioRelevance === "Direct" && b.impactData.impactScore > 0 ? 5 : 0;
+      if (aPort !== bPort) return bPort - aPort;
+
+      // 2. Portfolio watchlist
+      const aWatch = a.item.portfolioRelevance === "Direct" ? 4 : 0;
+      const bWatch = b.item.portfolioRelevance === "Direct" ? 4 : 0;
+      if (aWatch !== bWatch) return bWatch - aWatch;
+
+      // 3. Macro events directly affecting holdings
+      const aMacroAffecting = a.item.portfolioRelevance === "Sector" ? 3 : 0;
+      const bMacroAffecting = b.item.portfolioRelevance === "Sector" ? 3 : 0;
+      if (aMacroAffecting !== bMacroAffecting) return bMacroAffecting - aMacroAffecting;
+
+      // 4. General macro
+      const aMacro = a.item.portfolioRelevance === "Macro" ? 2 : 0;
+      const bMacro = b.item.portfolioRelevance === "Macro" ? 2 : 0;
+      if (aMacro !== bMacro) return bMacro - aMacro;
+
+      // 5. Executive Priority Score & Impact Score (fallbacks)
+      if (b.execPriority.score !== a.execPriority.score) return b.execPriority.score - a.execPriority.score;
+      if (b.impactData.impactScore !== a.impactData.impactScore) return b.impactData.impactScore - a.impactData.impactScore;
+      if (b.sourceTrust !== a.sourceTrust) return b.sourceTrust - a.sourceTrust;
+      return (b.item.signalConfidence ?? 0) - (a.item.signalConfidence ?? 0);
+    })
     .map((e) => e.item);
   const selected: NewsItem[] = [];
   const qualifies = (item: NewsItem, exclusions: string[]) => {

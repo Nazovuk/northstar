@@ -23,6 +23,16 @@ export function SettingsForm() {
   const [diagnostics, setDiagnostics] = useState<any>(null);
   const [corruptedWarning, setCorruptedWarning] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [isDebug, setIsDebug] = useState(false);
+
+  const defaultTemplates: Record<string, string> = {
+    AMD: "AI infrastructure expansion, MI350 adoption, hyperscaler GPU demand, inference growth",
+    NBIS: "AI infrastructure expansion, GPU cloud demand, data-centre capacity growth",
+    DELL: "Enterprise AI infrastructure, server demand, margin recovery",
+    TEM: "Healthcare AI, clinical validation, precision medicine adoption",
+    UNH: "Managed care recovery, Optum growth, medical cost ratio normalisation",
+    RR: "Civil aerospace recovery, engine flying hours, defence order growth, free cash flow expansion",
+  };
 
   // Taxonomy Searches
   const [searchQueries, setSearchQueries] = useState({ regions: "", countries: "", sectors: "", themes: "" });
@@ -66,6 +76,13 @@ export function SettingsForm() {
     const storedDiagnostics = localStorage.getItem("northstar-last-diagnostics");
     if (storedDiagnostics) {
       try { setDiagnostics(JSON.parse(storedDiagnostics)); } catch {}
+    }
+    
+    if (typeof window !== "undefined") {
+      const urlParams = new URLSearchParams(window.location.search);
+      if (urlParams.get("debug") === "1" || localStorage.getItem("debugMode") === "true") {
+        setIsDebug(true);
+      }
     }
     setHydrated(true); 
   }, []);
@@ -208,6 +225,11 @@ export function SettingsForm() {
                         </div>
                         <label className="sm:col-span-2 lg:col-span-4 text-[10px] font-bold uppercase text-muted">Investment Thesis
                           <textarea rows={2} value={holding.thesis || ""} onChange={(e) => updateHolding(index, { thesis: e.target.value })} placeholder="E.g. AI infrastructure expansion, margin recovery..." className="mt-1 w-full rounded-lg border border-line bg-white px-2 py-1.5 text-xs font-semibold resize-none" />
+                          {defaultTemplates[holding.ticker] && (
+                            <button onClick={() => updateHolding(index, { thesis: (holding.thesis ? holding.thesis + " " : "") + defaultTemplates[holding.ticker] })} className="mt-2 text-[10px] font-bold text-brand bg-brand/10 px-2 py-1 rounded hover:bg-brand/20">
+                              + Apply Template: {defaultTemplates[holding.ticker].substring(0, 40)}...
+                            </button>
+                          )}
                         </label>
                       </div>
                     </details>
@@ -270,17 +292,19 @@ export function SettingsForm() {
             </div>
           </section>
 
-          <section className="card p-6">
-            <p className="eyebrow">Advanced</p>
-            <h2 className="mt-1 font-display text-2xl font-semibold">Diagnostics</h2>
-            <p className="mt-2 text-sm text-muted">Development diagnostics are kept out of the main dashboard.</p>
-            {diagnostics ? <div className="mt-5 space-y-4">
-              {diagnostics.noiseSummary && <div className="grid grid-cols-2 gap-3 md:grid-cols-3">{Object.entries(diagnostics.noiseSummary).slice(0, 6).map(([key, value]) => <div key={key} className="rounded-xl bg-paper p-3"><p className="font-display text-xl font-semibold text-brand">{String(value)}</p><p className="mt-1 text-[9px] font-bold uppercase tracking-wide text-muted">{key}</p></div>)}</div>}
-              {diagnostics.portfolioDiagnostics?.length ? <div className="divide-y divide-line rounded-xl border border-line">
-                {diagnostics.portfolioDiagnostics.slice(0, 10).map((item: any) => <div key={item.id} className="grid gap-2 p-3 text-xs md:grid-cols-[.5fr_2fr_1.5fr_.7fr_.7fr]"><strong>{item.ticker}</strong><span>{item.headline}</span><span className="text-muted">{item.reasonRejected}</span><span>Impact {item.impactScore}</span><span>Conf {item.confidenceScore}</span></div>)}
-              </div> : null}
-            </div> : <p className="mt-5 rounded-xl bg-paper p-4 text-xs font-semibold text-muted">No diagnostics captured yet. Refresh the dashboard once to populate this panel.</p>}
-          </section>
+          {isDebug && (
+            <section className="card p-6">
+              <p className="eyebrow">Advanced</p>
+              <h2 className="mt-1 font-display text-2xl font-semibold">Diagnostics</h2>
+              <p className="mt-2 text-sm text-muted">Development diagnostics are kept out of the main dashboard.</p>
+              {diagnostics ? <div className="mt-5 space-y-4">
+                {diagnostics.noiseSummary && <div className="grid grid-cols-2 gap-3 md:grid-cols-3">{Object.entries(diagnostics.noiseSummary).slice(0, 6).map(([key, value]) => <div key={key} className="rounded-xl bg-paper p-3"><p className="font-display text-xl font-semibold text-brand">{String(value)}</p><p className="mt-1 text-[9px] font-bold uppercase tracking-wide text-muted">{key}</p></div>)}</div>}
+                {diagnostics.portfolioDiagnostics?.length ? <div className="divide-y divide-line rounded-xl border border-line">
+                  {diagnostics.portfolioDiagnostics.slice(0, 10).map((item: any) => <div key={item.id} className="grid gap-2 p-3 text-xs md:grid-cols-[.5fr_2fr_1.5fr_.7fr_.7fr]"><strong>{item.ticker}</strong><span>{item.headline}</span><span className="text-muted">{item.reasonRejected}</span><span>Impact {item.impactScore}</span><span>Conf {item.confidenceScore}</span></div>)}
+                </div> : null}
+              </div> : <p className="mt-5 rounded-xl bg-paper p-4 text-xs font-semibold text-muted">No diagnostics captured yet. Refresh the dashboard once to populate this panel.</p>}
+            </section>
+          )}
         </div>
 
         <aside className="space-y-4 lg:sticky lg:top-24 lg:self-start">
