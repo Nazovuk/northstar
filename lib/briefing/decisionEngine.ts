@@ -1,4 +1,4 @@
-import { UserSettings, PortfolioImpactAlert, NewsItem, PortfolioDecision, Decision } from "@/types";
+import { UserSettings, PortfolioImpactAlert, NewsItem, PortfolioDecision, Decision, PortfolioHealth, PortfolioGuidance, PortfolioHolding } from "@/types";
 
 function extractCatalystStrength(alert: PortfolioImpactAlert): number {
   if (alert.priority === "CRITICAL") return 95;
@@ -8,29 +8,38 @@ function extractCatalystStrength(alert: PortfolioImpactAlert): number {
 }
 
 function calculateWeightScore(weight: number): number {
-  // weight is 0-100. Let's say 20% weight is 100 score for this component.
   return Math.min(100, (weight / 20) * 100);
 }
 
 function calculateThesisRelevance(thesis: string, eventType: string, headline: string): number {
-  if (!thesis) return 50; // Neutral if no thesis provided
+  if (!thesis) return 50;
 
   const t = thesis.toLowerCase();
   const h = headline.toLowerCase();
   const e = eventType.toLowerCase();
 
-  // Very basic matching for demonstration/rules engine
-  if (t.includes("ai") && (e.includes("ai") || h.includes("ai") || h.includes("gpu") || h.includes("accelerator"))) {
-    return 100;
+  if (t.includes("ai") || t.includes("mi350") || t.includes("gpu")) {
+    if (e.includes("ai") || h.includes("ai") || h.includes("gpu") || h.includes("accelerator") || h.includes("datacenter") || h.includes("server")) {
+      return 100;
+    }
   }
-  if (t.includes("clinical") && (e.includes("clinical") || h.includes("fda") || h.includes("trial"))) {
-    return 100;
+  if (t.includes("clinical") || t.includes("healthcare") || t.includes("precision")) {
+    if (e.includes("clinical") || h.includes("fda") || h.includes("trial") || h.includes("hospital") || h.includes("validation")) {
+      return 100;
+    }
   }
-  if (t.includes("managed care") && (h.includes("medical cost") || e.includes("guidance") || e.includes("earnings"))) {
-    return 90;
+  if (t.includes("managed care") || t.includes("mcr") || t.includes("optum") || t.includes("margin recovery")) {
+    if (h.includes("medical cost") || e.includes("guidance") || e.includes("earnings") || h.includes("mcr") || h.includes("margin") || h.includes("optum") || h.includes("medicare")) {
+      return 100;
+    }
+  }
+  if (t.includes("aerospace") || t.includes("engine") || t.includes("defence")) {
+    if (h.includes("aerospace") || h.includes("engine") || h.includes("defence") || h.includes("order") || h.includes("aviation")) {
+      return 100;
+    }
   }
   
-  return 60; // Default relevance if user bothered to write a thesis
+  return 60;
 }
 
 function getSourceAuthorityScore(alert: PortfolioImpactAlert, newsItem?: NewsItem): number {
@@ -40,85 +49,122 @@ function getSourceAuthorityScore(alert: PortfolioImpactAlert, newsItem?: NewsIte
   return 40;
 }
 
-function determineDecision(score: number, alert: PortfolioImpactAlert, thesisScore: number, weightScore: number): Decision {
+function determineDecision(score: number, alert: PortfolioImpactAlert | null, thesisScore: number, holding: PortfolioHolding): Decision {
+  if (!alert) {
+    if (holding.weight && holding.maxWeight && holding.weight > holding.maxWeight) {
+      return "CONSIDER_TRIMMING";
+    }
+    return "DO_NOTHING";
+  }
+
   const eventType = alert.executivePriority?.eventType || "other";
   
-  if (eventType === "insider_sale" || eventType === "other") {
-    if (weightScore < 25 || alert.impactScore < 50) return "IGNORE";
+  const isPositive = ["clinical_result", "analyst_upgrade", "contract_win", "earnings_beat", "guidance_raise"].includes(eventType);
+  const isNegative = ["guidance_cut", "earnings_miss", "regulatory_risk", "lawsuit", "analyst_downgrade"].includes(eventType);
+
+  if (isPositive) {
+    if (thesisScore >= 70 && (!holding.targetWeight || holding.weight < holding.targetWeight)) {
+      return "ADD_ON_WEAKNESS";
+    }
+    if (holding.weight && holding.maxWeight && holding.weight > holding.maxWeight) {
+      return "CONSIDER_TRIMMING"; 
+    }
     return "MONITOR";
   }
 
-  if (eventType === "analyst_downgrade") {
+  if (isNegative) {
+    if (score >= 70 && thesisScore >= 70 && holding.weight >= 15) {
+      return "HIGH_PRIORITY_REVIEW"; 
+    }
+    if (thesisScore >= 70) {
+      return "REVIEW_THESIS"; 
+    }
+    if (holding.weight && holding.maxWeight && holding.weight > holding.maxWeight) {
+      return "CONSIDER_TRIMMING";
+    }
     return "MONITOR";
   }
 
-  if (eventType === "clinical_result" || eventType === "analyst_upgrade" || eventType === "contract_win" || eventType === "earnings_beat" || eventType === "guidance_raise") {
-    return "OPPORTUNITY";
+  if (eventType === "insider_sale") {
+    if (holding.weight && holding.maxWeight && holding.weight > holding.maxWeight) {
+      return "CONSIDER_TRIMMING";
+    }
+    return "MONITOR";
   }
 
-  if (eventType === "guidance_cut" || eventType === "earnings_miss" || eventType === "regulatory_risk" || eventType === "lawsuit") {
-    return "THESIS_RISK";
-  }
-
-  // Fallbacks
-  if (score >= 80) return "THESIS_RISK"; // High score unknown = risk or monitor
+  if (holding.weight && holding.maxWeight && holding.weight > holding.maxWeight) return "CONSIDER_TRIMMING";
   if (score >= 60) return "MONITOR";
-  
-  return "IGNORE";
+  return "DO_NOTHING";
 }
 
-function generateReasonAndAction(decision: Decision, alert: PortfolioImpactAlert, thesis: string): { reason: string, action: string } {
-  const eventType = alert.executivePriority?.eventType || "other";
+function getCompanyTriggers(ticker: string): string[] {
+  switch (ticker) {
+    case "NBIS": return ["GPU cloud demand", "Data-centre capacity growth", "Hyperscaler AI capex"];
+    case "DELL": return ["Enterprise AI server demand", "AI server margins", "Order backlog"];
+    case "RR": return ["Engine flying hours", "Defence orders", "Free cash flow"];
+    case "UNH": return ["Medical cost ratio", "Optum growth", "Medicare Advantage margins"];
+    case "AMD": return ["GPU roadmap execution", "Datacenter revenue growth", "MI300/MI350 adoption"];
+    case "TEM": return ["Clinical AI adoption", "Healthcare data monetisation", "Testing volumes"];
+    case "ONDS": return ["Drone system orders", "Contract conversion", "Deployment pace"];
+    default: return ["Company-specific operating catalyst", "Revenue and earnings expectations"];
+  }
+}
 
-  if (decision === "IGNORE") {
+function generateReasonAndAction(decision: Decision, alert: PortfolioImpactAlert | null, thesis: string, ticker: string): { reason: string, action: string, triggers: string[] } {
+  const triggers = thesis ? thesis.split(",").map(t => t.trim()).filter(Boolean) : getCompanyTriggers(ticker);
+  
+  if (decision === "DO_NOTHING") {
     return {
-      reason: "Event is determined to be short-term noise with low materiality to the core investment thesis.",
-      action: "No action required."
+      reason: alert ? "Low-impact noise or no material catalyst detected today." : "No material catalyst detected today. Investment thesis remains unchanged based on available signals.",
+      action: "Maintain current position.",
+      triggers
     };
   }
 
   if (decision === "MONITOR") {
-    if (eventType === "analyst_downgrade") {
-      return {
-        reason: "Analyst action affects sentiment but does not currently invalidate the core thesis.",
-        action: "Monitor upcoming earnings and management commentary."
-      };
-    }
     return {
-      reason: "This development is relevant but not immediately thesis-changing.",
-      action: "Monitor closely."
+      reason: alert?.whyItMatters || "Relevant catalyst exists but thesis remains intact.",
+      action: "Monitor next catalyst before acting.",
+      triggers
     };
   }
 
-  if (decision === "OPPORTUNITY") {
-    if (eventType === "clinical_result") {
-      return {
-        reason: "Clinical validation strengthens product adoption potential and supports revenue conversion assumptions.",
-        action: "Consider adding on weakness."
-      };
-    }
+  if (decision === "ADD_ON_WEAKNESS") {
     return {
-      reason: "Positive catalyst that strengthens the investment thesis.",
-      action: "Consider adding."
+      reason: "Positive catalyst strengthens thesis and position is below target weight.",
+      action: "Consider adding during pullbacks.",
+      triggers
     };
   }
 
-  if (decision === "THESIS_RISK") {
-    if (eventType === "guidance_cut") {
-      return {
-        reason: "Guidance reduction directly impacts earnings expectations and increases uncertainty around thesis assumptions.",
-        action: "Review thesis immediately."
-      };
-    }
+  if (decision === "REVIEW_THESIS") {
     return {
-      reason: "Negative catalyst that challenges the core thesis.",
-      action: "Review thesis immediately."
+      reason: alert?.whyItMatters || "Catalyst challenges thesis assumptions.",
+      action: "Review thesis assumptions.",
+      triggers
+    };
+  }
+
+  if (decision === "CONSIDER_TRIMMING") {
+    return {
+      reason: "Position size exceeds maximum target weight or concentration risk is high.",
+      action: "Review position sizing.",
+      triggers
+    };
+  }
+
+  if (decision === "HIGH_PRIORITY_REVIEW") {
+    return {
+      reason: alert?.whyItMatters || "Severe negative catalyst impacts core thesis on a high conviction position.",
+      action: "Immediate review required.",
+      triggers
     };
   }
 
   return {
-    reason: alert.whyItMatters,
-    action: alert.whatToWatchNext
+    reason: "Unknown.",
+    action: "Review manually.",
+    triggers: []
   };
 }
 
@@ -132,48 +178,31 @@ export function generatePortfolioDecisionEngine(
   const decisions: PortfolioDecision[] = [];
 
   for (const holding of settings.portfolioHoldings) {
-    if (!holding.ticker || holding.assetClass === "cash") continue;
+    if (!holding.ticker || holding.assetClass === "cash" || !holding.weight || holding.weight <= 0) continue;
 
-    // Find highest impact alert for this holding
     const holdingAlerts = alerts.filter(a => a.ticker === holding.ticker);
-    if (holdingAlerts.length === 0) continue; // "Strict No-Data Rule: do not fabricate a decision"
+    let topAlert = holdingAlerts.length > 0 ? holdingAlerts.reduce((prev, curr) => (curr.score > prev.score ? curr : prev)) : null;
+    const relatedNews = topAlert ? news.find(n => n.title === topAlert?.whatHappened) : undefined;
 
-    const topAlert = holdingAlerts.reduce((prev, curr) => (curr.score > prev.score ? curr : prev));
-    const relatedNews = news.find(n => n.title === topAlert.whatHappened); // approximation to get source
-
-    const catalystStrength = extractCatalystStrength(topAlert);
+    const catalystStrength = topAlert ? extractCatalystStrength(topAlert) : 0;
     const weightScore = calculateWeightScore(holding.weight || 0);
-    const confidenceScore = topAlert.confidence || 50;
-    const thesisScore = calculateThesisRelevance(holding.thesis || "", topAlert.executivePriority?.eventType || "", topAlert.whatHappened);
-    const sourceScore = getSourceAuthorityScore(topAlert, relatedNews);
+    const confidenceScore = topAlert ? (topAlert.confidence || 50) : 0;
+    const thesisScore = calculateThesisRelevance(holding.thesis || "", topAlert?.executivePriority?.eventType || "", topAlert?.whatHappened || "");
+    const sourceScore = topAlert ? getSourceAuthorityScore(topAlert, relatedNews) : 0;
 
-    // DecisionScore = 30% Catalyst Strength + 25% Portfolio Weight + 20% Confidence + 15% Thesis Relevance + 10% Source Authority
-    const rawScore = 
-      (catalystStrength * 0.30) +
-      (weightScore * 0.25) +
-      (confidenceScore * 0.20) +
-      (thesisScore * 0.15) +
-      (sourceScore * 0.10);
-      
+    let rawScore = 0;
+    if (topAlert) {
+      rawScore = (catalystStrength * 0.35) + (weightScore * 0.25) + (thesisScore * 0.15) + (confidenceScore * 0.15) + (sourceScore * 0.10);
+    }
+
     const decisionScore = Math.min(100, Math.max(0, Math.round(rawScore)));
 
-    let decisionType = determineDecision(decisionScore, topAlert, thesisScore, weightScore);
+    const decisionType = determineDecision(decisionScore, topAlert, thesisScore, holding);
 
-    // Apply portfolio weight scaling logic
-    // "Example: 5% position: Guidance cut -> MONITOR. 20% position: Same guidance cut -> THESIS_RISK"
-    if (holding.weight < 10 && decisionType === "THESIS_RISK") {
-      decisionType = "MONITOR";
-    }
+    const { reason, action, triggers } = generateReasonAndAction(decisionType, topAlert, holding.thesis || "", holding.ticker);
 
-    const { reason, action } = generateReasonAndAction(decisionType, topAlert, holding.thesis || "");
-
-    let humanReadableCatalyst = topAlert.executivePriority?.label?.split(" — ")[1] || "Event";
+    let humanReadableCatalyst = topAlert?.executivePriority?.label?.split(" — ")[1];
     
-    // Fallbacks
-    if (!humanReadableCatalyst || humanReadableCatalyst === "Other") {
-      humanReadableCatalyst = "Market Catalyst";
-    }
-
     decisions.push({
       id: `decision-${holding.ticker}-${Date.now()}`,
       ticker: holding.ticker,
@@ -183,15 +212,125 @@ export function generatePortfolioDecisionEngine(
       confidence: confidenceScore,
       reason,
       action,
-      sourceHeadline: topAlert.whatHappened,
-      catalystType: humanReadableCatalyst as any,
-      affectedThesis: holding.thesis
+      sourceHeadline: topAlert?.whatHappened,
+      catalystType: humanReadableCatalyst,
+      affectedThesis: holding.thesis,
+      triggers
     });
   }
 
-  // Sort descending by decision score
-  decisions.sort((a, b) => b.decisionScore - a.decisionScore);
+  const decisionOrder: Record<Decision, number> = {
+    "HIGH_PRIORITY_REVIEW": 1,
+    "REVIEW_THESIS": 2,
+    "CONSIDER_TRIMMING": 3,
+    "ADD_ON_WEAKNESS": 4,
+    "MONITOR": 5,
+    "DO_NOTHING": 6
+  };
 
-  // Return max 5 cards
-  return decisions.slice(0, 5);
+  decisions.sort((a, b) => {
+    if (decisionOrder[a.decision] !== decisionOrder[b.decision]) {
+      return decisionOrder[a.decision] - decisionOrder[b.decision];
+    }
+    return b.decisionScore - a.decisionScore;
+  });
+
+  return decisions;
+}
+
+export function generatePortfolioHealth(decisions: PortfolioDecision[], settings: UserSettings): PortfolioHealth {
+  let score = 100;
+  let warnings: string[] = [];
+
+  const weights = settings.portfolioHoldings?.filter(h => h.assetClass !== "cash" && h.ticker !== "CASH").map(h => h.weight).sort((a,b)=>b-a) || [];
+  
+  const top1 = weights[0] || 0;
+  if (top1 > 25) {
+    warnings.push(`Single position >25% concentration risk (${top1.toFixed(1)}%)`);
+  } else if (top1 >= 20) {
+    warnings.push(`Single position 20-25% concentration watch (${top1.toFixed(1)}%)`);
+  }
+  
+  let top3 = weights.slice(0, 3).reduce((a,b)=>a+b, 0);
+  if (top3 > 75) {
+    warnings.push(`High Risk: Top 3 positions exceed 75% (${top3.toFixed(1)}%)`);
+  } else if (top3 > 65) {
+    warnings.push(`Warning: Top 3 positions >65% concentration risk (${top3.toFixed(1)}%)`);
+  } else if (top3 > 60) {
+    warnings.push(`Top 3 positions >60% concentration watch (${top3.toFixed(1)}%)`);
+  }
+
+  let hasHighPriority = false;
+  let hasReviewThesis = false;
+  for (const d of decisions) {
+    if (d.decision === "HIGH_PRIORITY_REVIEW") {
+      score -= 20;
+      hasHighPriority = true;
+    }
+    if (d.decision === "REVIEW_THESIS") {
+      score -= 10;
+      hasReviewThesis = true;
+    }
+    if (d.decision === "CONSIDER_TRIMMING") score -= 5;
+  }
+
+  if (top3 > 75) {
+    score = Math.min(score, 59);
+  } else if (top3 > 65 || top1 > 25) {
+    score = Math.min(score, 74);
+  } else if (top3 > 60) {
+    score = Math.min(score, 84);
+  }
+
+  score = Math.max(0, Math.min(100, Math.round(score)));
+
+  let status: PortfolioHealth["status"] = "Excellent";
+  if (score >= 85) status = "Excellent";
+  else if (score >= 70) status = "Good";
+  else if (score >= 55) status = "Neutral";
+  else if (score >= 40) status = "Weak";
+  else status = "At Risk";
+
+  let explanation = "Portfolio is well balanced with no immediate structural risks.";
+  if (status === "At Risk" || hasHighPriority) {
+    explanation = "Critical risks detected in core holdings. Immediate review required.";
+  } else if (warnings.length > 0 || hasReviewThesis) {
+    explanation = "Concentration or emerging catalyst risks warrant attention.";
+  }
+
+  return {
+    score,
+    status,
+    concentrationWarnings: warnings,
+    explanation
+  };
+}
+
+export function generateActionBiasV2(decisions: PortfolioDecision[]): PortfolioGuidance {
+  let primaryAction = "Do nothing. No thesis-changing catalyst detected.";
+  let secondaryOpportunity = "-";
+  let primaryRisk = "-";
+  let reviewRequired = "-";
+
+  const highPriority = decisions.filter(d => d.decision === "HIGH_PRIORITY_REVIEW" || d.decision === "REVIEW_THESIS" || d.decision === "CONSIDER_TRIMMING");
+  if (highPriority.length > 0) {
+    primaryAction = "Risk management required.";
+    reviewRequired = highPriority.map(d => d.ticker).join(", ");
+    primaryRisk = decisions.find(d => d.decision === "HIGH_PRIORITY_REVIEW")?.ticker || highPriority[0].ticker;
+  }
+
+  const opps = decisions.filter(d => d.decision === "ADD_ON_WEAKNESS");
+  if (opps.length > 0) {
+    secondaryOpportunity = opps.map(d => d.ticker).join(", ");
+    if (primaryAction === "Do nothing. No thesis-changing catalyst detected.") {
+      primaryAction = `Consider tactical additions to ${secondaryOpportunity}.`;
+    }
+  }
+
+  return {
+    primaryAction,
+    secondaryOpportunity,
+    primaryRisk,
+    reviewRequired
+  };
 }
