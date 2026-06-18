@@ -171,9 +171,16 @@ export interface UserSettings {
 
 export interface PortfolioHolding {
   ticker: string;
+  companyName?: string;
   weight: number;
   label?: string;
   assetClass?: "equity" | "cash" | "fund" | "crypto" | "other";
+  costBasis?: number;
+  thesis?: string;
+  horizon?: "short" | "medium" | "long";
+  conviction?: number;
+  targetWeight?: number;
+  maxWeight?: number;
 }
 
 export interface IntelligenceState {
@@ -249,6 +256,7 @@ export interface DailyBrief {
   watchlistSignals?: WatchlistSignal[];
   portfolioDiagnostics?: PortfolioDiagnosticItem[];
   portfolioRadar?: PortfolioRadar;
+  portfolioDecisions?: PortfolioDecision[];
   news: NewsItem[];
   events: EconomicEvent[];
   calendarDiagnostics?: EconomicCalendarDiagnostics;
@@ -270,6 +278,22 @@ export interface DailyBrief {
     crypto?: { text: string; sources: Array<{ name: string; url?: string }> };
   };
   structuredIntelligence?: StructuredIntelligenceSection[];
+}
+
+export type Decision = "IGNORE" | "MONITOR" | "OPPORTUNITY" | "THESIS_RISK";
+
+export interface PortfolioDecision {
+  id: string;
+  ticker: string;
+  companyName?: string;
+  decision: Decision;
+  decisionScore: number;
+  confidence: number;
+  reason: string;
+  action: string;
+  sourceHeadline: string;
+  catalystType: CatalystType;
+  affectedThesis?: string;
 }
 
 export interface PortfolioRadar {

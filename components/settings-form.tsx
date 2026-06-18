@@ -107,6 +107,7 @@ export function SettingsForm() {
         });
       } else {
         byTicker.set(ticker, {
+          ...h,
           ticker,
           weight,
           assetClass,
@@ -166,17 +167,51 @@ export function SettingsForm() {
             <p className="mt-2 text-sm text-muted">Northstar yalnızca burada tanımladığınız portföy üzerinden Portfolio Impact, Watchlist, Radar ve Executive Brief üretir.</p>
             <div className="mt-5 space-y-3">
               {holdings.map((holding, index) => (
-                <div key={index} className="grid gap-3 rounded-xl border border-line bg-paper/60 p-3 sm:grid-cols-[1fr_120px_120px_40px]">
-                  <input value={holding.ticker} onChange={(e) => updateHolding(index, { ticker: e.target.value.toUpperCase(), assetClass: e.target.value.toUpperCase() === "CASH" ? "cash" : holding.assetClass ?? "equity" })} placeholder="Ticker or CASH" className="rounded-xl border border-line bg-white px-3 py-2 text-sm font-bold uppercase outline-none focus:border-brand" />
-                  <input type="number" min="0" max="100" value={holding.weight} onChange={(e) => updateHolding(index, { weight: Number(e.target.value) })} placeholder="Weight %" className="rounded-xl border border-line bg-white px-3 py-2 text-sm font-semibold outline-none focus:border-brand" />
-                  <select value={holding.assetClass ?? "equity"} onChange={(e) => updateHolding(index, { assetClass: e.target.value as PortfolioHolding["assetClass"] })} className="rounded-xl border border-line bg-white px-3 py-2 text-sm font-semibold outline-none focus:border-brand">
-                    <option value="equity">Equity</option>
-                    <option value="cash">Cash</option>
-                    <option value="fund">Fund</option>
-                    <option value="crypto">Crypto</option>
-                    <option value="other">Other</option>
-                  </select>
-                  <button onClick={() => removeHolding(index)} className="grid size-10 place-items-center rounded-xl border border-line bg-white text-muted hover:text-rose-600"><X size={15} /></button>
+                <div key={index} className="flex flex-col gap-3 rounded-xl border border-line bg-paper/60 p-3">
+                  <div className="grid gap-3 sm:grid-cols-[1fr_1fr_100px_100px_40px]">
+                    <input value={holding.ticker} onChange={(e) => updateHolding(index, { ticker: e.target.value.toUpperCase(), assetClass: e.target.value.toUpperCase() === "CASH" ? "cash" : holding.assetClass ?? "equity" })} placeholder="Ticker or CASH" className="rounded-xl border border-line bg-white px-3 py-2 text-sm font-bold uppercase outline-none focus:border-brand" />
+                    <input value={holding.companyName || ""} onChange={(e) => updateHolding(index, { companyName: e.target.value })} placeholder="Company Name" className="rounded-xl border border-line bg-white px-3 py-2 text-sm font-semibold outline-none focus:border-brand" />
+                    <input type="number" min="0" max="100" value={holding.weight} onChange={(e) => updateHolding(index, { weight: Number(e.target.value) })} placeholder="Weight %" className="rounded-xl border border-line bg-white px-3 py-2 text-sm font-semibold outline-none focus:border-brand" />
+                    <select value={holding.assetClass ?? "equity"} onChange={(e) => updateHolding(index, { assetClass: e.target.value as PortfolioHolding["assetClass"] })} className="rounded-xl border border-line bg-white px-3 py-2 text-sm font-semibold outline-none focus:border-brand">
+                      <option value="equity">Equity</option>
+                      <option value="cash">Cash</option>
+                      <option value="fund">Fund</option>
+                      <option value="crypto">Crypto</option>
+                      <option value="other">Other</option>
+                    </select>
+                    <button onClick={() => removeHolding(index)} className="grid size-10 place-items-center rounded-xl border border-line bg-white text-muted hover:text-rose-600"><X size={15} /></button>
+                  </div>
+                  {holding.ticker && holding.ticker !== "CASH" && (
+                    <details className="group border-t border-line pt-2 mt-1">
+                      <summary className="cursor-pointer text-xs font-semibold text-brand outline-none select-none">Advanced Metrics & Thesis</summary>
+                      <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                        <label className="text-[10px] font-bold uppercase text-muted">Cost Basis
+                          <input type="number" value={holding.costBasis || ""} onChange={(e) => updateHolding(index, { costBasis: Number(e.target.value) })} className="mt-1 w-full rounded-lg border border-line bg-white px-2 py-1.5 text-xs font-semibold" />
+                        </label>
+                        <label className="text-[10px] font-bold uppercase text-muted">Horizon
+                          <select value={holding.horizon || "medium"} onChange={(e) => updateHolding(index, { horizon: e.target.value as any })} className="mt-1 w-full rounded-lg border border-line bg-white px-2 py-1.5 text-xs font-semibold">
+                            <option value="short">Short Term</option>
+                            <option value="medium">Medium Term</option>
+                            <option value="long">Long Term</option>
+                          </select>
+                        </label>
+                        <label className="text-[10px] font-bold uppercase text-muted">Conviction (1-100)
+                          <input type="number" min="1" max="100" value={holding.conviction || ""} onChange={(e) => updateHolding(index, { conviction: Number(e.target.value) })} className="mt-1 w-full rounded-lg border border-line bg-white px-2 py-1.5 text-xs font-semibold" />
+                        </label>
+                        <div className="grid grid-cols-2 gap-2">
+                          <label className="text-[10px] font-bold uppercase text-muted">Target W. %
+                            <input type="number" value={holding.targetWeight || ""} onChange={(e) => updateHolding(index, { targetWeight: Number(e.target.value) })} className="mt-1 w-full rounded-lg border border-line bg-white px-2 py-1.5 text-xs font-semibold" />
+                          </label>
+                          <label className="text-[10px] font-bold uppercase text-muted">Max W. %
+                            <input type="number" value={holding.maxWeight || ""} onChange={(e) => updateHolding(index, { maxWeight: Number(e.target.value) })} className="mt-1 w-full rounded-lg border border-line bg-white px-2 py-1.5 text-xs font-semibold" />
+                          </label>
+                        </div>
+                        <label className="sm:col-span-2 lg:col-span-4 text-[10px] font-bold uppercase text-muted">Investment Thesis
+                          <textarea rows={2} value={holding.thesis || ""} onChange={(e) => updateHolding(index, { thesis: e.target.value })} placeholder="E.g. AI infrastructure expansion, margin recovery..." className="mt-1 w-full rounded-lg border border-line bg-white px-2 py-1.5 text-xs font-semibold resize-none" />
+                        </label>
+                      </div>
+                    </details>
+                  )}
                 </div>
               ))}
               <button onClick={addHolding} className="flex items-center gap-2 rounded-xl border border-dashed border-brand px-4 py-3 text-xs font-bold uppercase tracking-wide text-brand"><Plus size={14} /> Add holding</button>

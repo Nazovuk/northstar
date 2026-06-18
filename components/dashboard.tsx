@@ -6,6 +6,7 @@ import { brief, defaultSettings } from "@/lib/mock-data/data";
 import { filterAndScore } from "@/lib/filtering/score";
 import type { BriefGenerationResult, DailyBrief, NewsItem, UserSettings, IntelligenceState } from "@/types";
 import { Change, ImpactBadge, SentimentBadge, ConfidenceBadge, CatalystBadge, SignalStrengthBadge, SectionHeader } from "@/components/ui";
+import { PortfolioDecisionEngine } from "./portfolio-decision-engine";
 import { PortfolioImpactAlerts } from "@/components/portfolio-impact";
 import { StructuredIntelligenceBrief } from "./structured-intelligence";
 import { qualifyRegionalItems, qualifyTurkeyItems } from "@/lib/filtering/intelligenceQuality";
@@ -332,6 +333,8 @@ export function Dashboard() {
         </div>
       </div>
     </section>}
+
+    <PortfolioDecisionEngine decisions={activeBrief.portfolioDecisions} />
 
     {/* 4. Portfolio Impact Alerts */}
     <PortfolioImpactAlerts alerts={activeBrief.portfolioImpactAlerts} />
