@@ -36,7 +36,17 @@ export function PortfolioImpactAlerts({ alerts }: { alerts?: PortfolioImpactAler
               }`}>
                 {alert.priority} PRIORITY
               </span>
+              {alert.executivePriority && (
+                <span className={`px-2 py-0.5 rounded-full text-[9px] font-bold uppercase tracking-wider ${
+                  alert.executivePriority.tier === "Tier 1" ? "bg-brand text-white" :
+                  alert.executivePriority.tier === "Tier 2" ? "bg-amber-100 text-amber-800" :
+                  "bg-slate-100 text-slate-600"
+                }`}>
+                  {alert.executivePriority.tier} — {alert.executivePriority.label}
+                </span>
+              )}
             </div>
+
             
             <div className="flex gap-4 text-[10px] font-bold uppercase tracking-widest text-slate-600">
               <span className="flex items-center gap-1"><AlertCircle size={12}/> {alert.impactType}</span>

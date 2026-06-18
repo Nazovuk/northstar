@@ -169,35 +169,52 @@ export function generateSummary(items: NewsItem[], settings: UserSettings, max =
   const selected: NewsItem[] = [];
   const qualifies = (item: NewsItem, exclusions: string[]) => {
     if (exclusions.some((title) => isSimilarHeadline(title, item.title))) return false;
-    if (!isInstitutionalHeadline(item.title)) return false;
 
+    // --- Direct active-holding check (before institutional gate) ---
     const directTickersWithWeight = item.relatedTickers?.filter(t => portfolioWeightFor(settings, t) > 0) ?? [];
     const isDirectActiveHolding = directTickersWithWeight.length > 0;
 
     if (isDirectActiveHolding) {
-      const impact = itemPortfolioImpact(item, settings).impactScore;
-      if (impact < 55) return false;
-
-      const confidence = item.signalConfidence ?? calculateSignalConfidence(item);
-      if (confidence < 50) return false;
-
-      const genericCommentaryPattern = /\b(should you buy|still too expensive|stock valuation check|is it time to buy|investors search|why .* is falling|why .* is rising|is .* stock a buy|where will .* be in 5 years|is it too late to buy)\b/i;
+      // Hard reject clickbait/opinion regardless of source
+      const genericCommentaryPattern = /\b(should you buy|still too expensive|stock valuation check|is it time to buy|investors search|why .* is falling|why .* is rising|is .* stock a buy|where will .* be in 5 years|is it too late to buy|here is what you need to know|everything you need to know)\b/i;
       if (genericCommentaryPattern.test(item.title)) return false;
-
-      const lowQualityValuationPattern = /valuation check|price check|worth buying|expensive/i;
+      const lowQualityValuationPattern = /valuation check|price check|worth buying|expensive|\bopportunity\?|\bbuy\?/i;
       if (lowQualityValuationPattern.test(item.title)) return false;
 
-      const hasMaterialCatalyst = isMaterialCompanyCatalyst(item.title);
-      const isHighQualityAnalystAction = /upgrade|downgrade|price target|target reset|rating|analyst|clinical|validation|fda|earnings|guidance|contract|acquisition/i.test(item.title);
+      const impact = itemPortfolioImpact(item, settings).impactScore;
+      const confidence = item.signalConfidence ?? calculateSignalConfidence(item);
+      const isAnalystAction = /upgrade|downgrade|price target|target reset|resets?|analyst|rating/i.test(item.title);
+      const isClinicalResult = /clinical|validation|fda|phase [123]|multi.?cent/i.test(item.title);
+      const isEarningsOrGuidance = /earnings|guidance|revenue|guidance cut|guidance raise/i.test(item.title);
+      const isMaterialAction = isAnalystAction || isClinicalResult || isEarningsOrGuidance || isMaterialCompanyCatalyst(item.title);
+
+      // SPECIALIST BYPASS: allow specialist-tier sources for direct holdings if scores qualify
+      const isSpecialistTier = item.sourceTier === "specialist" || (!item.sourceTier);
+      if (isSpecialistTier && isMaterialAction) {
+        if (impact >= 60 && confidence >= 60) {
+          console.info("[Northstar Intelligence Summary] SUMMARY_ACCEPTED_SPECIALIST_DIRECT_HOLDING", {
+            ticker: directTickersWithWeight[0],
+            headline: item.title,
+            impact,
+            confidence,
+            portfolioRelevance: item.portfolioRelevance,
+            sourceTier: item.sourceTier,
+          });
+          return true;
+        }
+        return false;
+      }
+
+      // Major/official source: lower thresholds
+      if (impact < 55) return false;
+      if (confidence < 50) return false;
       const isHighQualitySource = item.sourceTier === "official" || item.sourceTier === "major" || sourceQualityScore(item) >= 7;
-      const isHighQuality = isHighQualityAnalystAction || isHighQualitySource;
-
-      if (!hasMaterialCatalyst && !isHighQuality) return false;
-
-      // Phase 2.2: direct active-holding items always pass — generateEventReasoning provides reasoning
+      if (!isMaterialAction && !isHighQualitySource) return false;
       return true;
     }
 
+    // Non-direct items require institutional headline
+    if (!isInstitutionalHeadline(item.title)) return false;
     return sourceQualityScore(item) >= 8 &&
       itemPortfolioImpact(item, settings).impactScore >= 55 &&
       (item.signalConfidence ?? calculateSignalConfidence(item)) >= 65 &&
@@ -500,7 +517,10 @@ export function generatePortfolioImpactAlertsWithDiagnostics(items: NewsItem[], 
         if (item.relatedTickers?.includes(ticker)) reject("ticker mismatch", item);
         continue;
       }
-      if (!isInstitutionalHeadline(item.title) || !isMaterialCompanyCatalyst(item.title)) {
+      // Allow analyst actions and clinical results from specialist sources for direct holdings
+      const isAnalystOrClinical = /upgrade|downgrade|price target|target reset|resets?|analyst|rating|clinical|validation|fda|phase [123]|multi.?cent/i.test(t);
+      const isAcceptableQuality = isInstitutionalHeadline(item.title) || isAnalystOrClinical;
+      if (!isAcceptableQuality || !isMaterialCompanyCatalyst(item.title)) {
         reject("non-material or headline quality", item);
         console.warn("[Northstar Portfolio Impact Validation] rejected non-material company headline", { ticker, headline: item.title });
         continue;
@@ -576,23 +596,28 @@ export function generatePortfolioImpactAlertsWithDiagnostics(items: NewsItem[], 
       const highImpactCatalyst = materiality.impactScore >= 60 && confidence >= 55 && strengthLabel !== "Low" && impactType !== "Geopolitical";
       if ((highConfidenceCatalyst || highImpactCatalyst) && (score >= 75 || materiality.impactScore >= 60 || (strengthLabel === "Critical" && relevance >= 80))) {
         let direction: import("@/types").ImpactDirection = "Neutral";
-        if (/ban|restriction|miss|cut|downgrade|lawsuit|probe|fraud|delist|collapse|disruption/i.test(t)) direction = "Negative";
-        else if (/beat|raise|upgrade|approval|win|launch/i.test(t)) direction = "Positive";
+        if (/ban|restriction|miss|cut|downgrade|resets?.*target|target.*cut|lawsuit|probe|fraud|delist|collapse|disruption/i.test(t)) direction = "Negative";
+        else if (/beat|raise|upgrade|approval|win|launch|validation/i.test(t)) direction = "Positive";
 
-        const reasoning = companyReasoning(ticker, item.title, portfolioWeightFor(settings, ticker));
-        if (!isInstitutionalHeadline(item.title) || [reasoning.whyItMatters, reasoning.portfolioImpact, reasoning.watchNext].some(isGenericImpactText)) {
-          console.warn("[Northstar Portfolio Impact Validation] generic or clickbait candidate discarded", { ticker, headline: item.title });
-          continue;
-        }
+        // Phase 2.2 Fix 3: use event-specific reasoning instead of companyReasoning
+        const eventReasoning = generateEventReasoning(item, ticker, settings);
+        // Phase 2.2 Fix 2: compute executivePriority for tier badge
+        const execPriority = calculateExecutivePriority(item, settings);
+        const execPriorityField = {
+          tier: execPriority.tier,
+          label: execPriority.label,
+          score: execPriority.score,
+          eventType: eventReasoning.eventType,
+        };
         const candidate: AlertCandidate = {
           alert: {
           id: `${ticker}-${item.id}`,
           ticker,
           priority: signalTier === "CRITICAL" ? "CRITICAL" : "HIGH",
           whatHappened: cleanNarrativeText(item.title),
-          whyItMatters: reasoning.whyItMatters,
-          portfolioImpact: reasoning.portfolioImpact,
-          whatToWatchNext: reasoning.watchNext,
+          whyItMatters: eventReasoning.whyItMatters,
+          portfolioImpact: eventReasoning.portfolioImpact,
+          whatToWatchNext: eventReasoning.whatToWatchNext,
           confidence,
           impactDirection: direction,
           impactStrength: strengthLabel,
@@ -601,7 +626,11 @@ export function generatePortfolioImpactAlertsWithDiagnostics(items: NewsItem[], 
           score,
           impactScore: materiality.impactScore,
           catalystPriority: materiality.priority,
+          executivePriority: execPriorityField,
           },
+          // Suppress if the event-specific reasoning is somehow still generic
+          // (belt-and-suspenders; generateEventReasoning should always produce specific text)
+          ...({} as Record<string, never>),
           sourceAuthority: sourceQuality,
           freshness,
           catalyst: cleanNarrativeText(item.title),

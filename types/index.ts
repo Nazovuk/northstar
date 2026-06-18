@@ -203,6 +203,13 @@ export interface PortfolioImpactAlert {
   score: number;
   impactScore: number;
   catalystPriority?: string;
+  /** Phase 2.2: event classification and tier badge */
+  executivePriority?: {
+    tier: string;
+    label: string;
+    score: number;
+    eventType: string;
+  };
 }
 
 export interface WatchlistSignal {
