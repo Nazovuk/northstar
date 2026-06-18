@@ -111,7 +111,7 @@ function getCompanyTriggers(ticker: string): string[] {
   }
 }
 
-function generateReasonAndAction(decision: Decision, alert: PortfolioImpactAlert | null, thesis: string, ticker: string, rawMentions: number, keptMentions: number): { reason: string, action: string, triggers: string[], scanStatus: string, filteredMentions: number } {
+function generateReasonAndAction(decision: Decision, alert: PortfolioImpactAlert | null, thesis: string, ticker: string, rawMentions: number, keptMentions: number, holding: PortfolioHolding, thesisScore: number): { reason: string, action: string, triggers: string[], scanStatus: string, filteredMentions: number } {
   const triggers = thesis ? thesis.split(",").map(t => t.trim()).filter(Boolean) : getCompanyTriggers(ticker);
   
   const filteredMentions = Math.max(0, rawMentions - keptMentions);
@@ -133,6 +133,20 @@ function generateReasonAndAction(decision: Decision, alert: PortfolioImpactAlert
   }
 
   if (decision === "MONITOR") {
+    // If a positive catalyst exists and thesis matches, but targetWeight is missing
+    const eventType = alert?.executivePriority?.eventType || "";
+    const isPositive = ["clinical_result", "analyst_upgrade", "contract_win", "earnings_beat", "guidance_raise"].includes(eventType);
+    
+    if (isPositive && thesisScore >= 70 && (holding.targetWeight === undefined || holding.targetWeight === null)) {
+      return {
+        reason: "Target weight missing — cannot recommend ADD_ON_WEAKNESS.",
+        action: "Set target weight in Portfolio Settings.",
+        triggers,
+        scanStatus,
+        filteredMentions
+      };
+    }
+
     return {
       reason: alert?.whyItMatters || "Relevant catalyst exists but thesis remains intact.",
       action: "Monitor next catalyst before acting.",
@@ -223,10 +237,24 @@ export function generatePortfolioDecisionEngine(
 
     const decisionType = determineDecision(decisionScore, topAlert, thesisScore, holding);
 
+    if (holding.ticker === "TEM") {
+      console.log("=== TEM DEBUG PROOF ===", {
+        ticker: holding.ticker,
+        weight: holding.weight,
+        targetWeight: holding.targetWeight,
+        maxWeight: holding.maxWeight,
+        thesis: holding.thesis,
+        catalystType: topAlert?.executivePriority?.eventType,
+        impactDirection: topAlert?.impactDirection,
+        thesisScore,
+        decision: decisionType
+      });
+    }
+
     const rawMentionsCount = rawNews.filter(n => n.relatedTickers?.includes(holding.ticker) || n.title.includes(holding.ticker) || n.candidateTicker === holding.ticker).length;
     const keptMentionsCount = news.filter(n => n.relatedTickers?.includes(holding.ticker)).length;
 
-    const { reason, action, triggers, scanStatus, filteredMentions } = generateReasonAndAction(decisionType, topAlert, holding.thesis || "", holding.ticker, rawMentionsCount, keptMentionsCount);
+    const { reason, action, triggers, scanStatus, filteredMentions } = generateReasonAndAction(decisionType, topAlert, holding.thesis || "", holding.ticker, rawMentionsCount, keptMentionsCount, holding, thesisScore);
 
     let humanReadableCatalyst = topAlert?.executivePriority?.label?.split(" — ")[1];
     
