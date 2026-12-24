@@ -1,16 +1,39 @@
 # Northstar
 
-Filtered market intelligence and daily briefing dashboard built with Next.js (`by BizneScope / Nazov Ventures`).
+**Filtered market intelligence and daily briefing dashboard**
 
-![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg) ![Build: Passing](https://img.shields.io/badge/Build-Passing-brightgreen.svg)
+A Next.js 15 intelligence workspace that aggregates market signals, evaluates portfolio health scores, and surfaces concentration warnings through structured daily briefings.
 
-## Overview
+![License](https://img.shields.io/badge/license-MIT-blue.svg)
+![Build](https://img.shields.io/badge/build-passing-brightgreen.svg)
 
-- Aggregates market data, news sources, and macro signals into structured daily briefings.
-- Evaluates portfolio health scores, concentration warnings, and decision bias rules in TypeScript.
-- Provides dedicated views for the daily panel (`/`), archive (`/archive`), sources (`/sources`), and settings (`/settings`).
+## Features
 
-## Architecture
+- **Daily Intelligence Briefings** - Consolidates market signals, macro states, and curated news sources
+- **Portfolio Decision Engine** - Evaluates holding relevance, action bias, and structured review cues
+- **Portfolio Health Scoring** - Computes health score, status tier, and concentration warnings
+- **Source & Archive Views** - Dedicated `/sources`, `/archive`, and `/settings` App Router pages
+
+## Tech Stack
+
+| Layer | Technology |
+|-------|------------|
+| Frontend / Server | Next.js 15, React 19, TypeScript, Tailwind CSS |
+| Icons | Lucide React |
+| Market Data | Yahoo Finance (`yahoo-finance2`) |
+| Deployment | Vercel |
+
+## Project Structure
+
+```text
+northstar/
+├── app/            # Next.js App Router pages and API routes
+├── components/     # Dashboard, health, and decision-engine UI
+├── lib/            # Briefing generation and decision engine logic
+├── types/          # Shared TypeScript interfaces
+├── scripts/        # Stress-test and utility scripts
+└── public/         # Static assets
+```
 
 ```mermaid
 flowchart LR
@@ -27,3 +50,7 @@ npm install
 npm run typecheck
 npm run build
 ```
+
+## License
+
+MIT — see [LICENSE](./LICENSE).
