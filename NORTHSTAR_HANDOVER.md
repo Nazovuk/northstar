@@ -1,7 +1,7 @@
 # Northstar Executive Intelligence Panel - Handover Document
 
 ## Project Path
-`/Users/nazov1907/Documents/Northstar`
+`./`
 
 ## Core Architecture
 
