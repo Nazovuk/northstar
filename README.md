@@ -7,6 +7,10 @@ A Next.js 15 intelligence workspace that aggregates market signals, evaluates po
 ![License](https://img.shields.io/badge/license-MIT-blue.svg)
 ![Build](https://img.shields.io/badge/build-passing-brightgreen.svg)
 
+## Preview
+
+![Northstar preview](./docs/screenshots/preview.png)
+
 ## Features
 
 - **Daily Intelligence Briefings** - Consolidates market signals, macro states, and curated news sources
